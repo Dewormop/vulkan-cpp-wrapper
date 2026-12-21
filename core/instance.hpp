@@ -11,7 +11,7 @@ Vulkan::Result Vulkan::Instance::create() {
     std::vector<const char*> extensions {
 //        VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME
     };
-
+    
     VkInstanceCreateInfo create_info {
         .sType                   = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
         .pApplicationInfo        = &application_info,

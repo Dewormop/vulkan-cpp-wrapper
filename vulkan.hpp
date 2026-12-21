@@ -85,11 +85,6 @@ namespace Vulkan {
     struct Instance {
         VkInstance handle = nullptr;
 
-        std::vector<std::string_view> extensions;
-        std::vector<std::string_view> available_extensions;
-        std::vector<std::string_view> layers;
-        std::vector<std::string_view> available_layers;
-
         Result create();
 
         Instance() {}
@@ -211,3 +206,4 @@ namespace Vulkan {
 
 #include "core/instance.hpp"
 #include "core/device.hpp"
+#include "core/function_loader.hpp"
