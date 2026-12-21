@@ -54,18 +54,11 @@ Buffer::~Buffer() {
 
         this->reset_items();
 
-    } else if constexpr (!unsafe_log) logger.warning("BUFFER", "NON-VALID OBJECT CALLED DESTRUCTOR");
+    } else logger.warning("BUFFER : NON-VALID OBJECT CALLED DESTRUCTOR", "");
 }
 
 constexpr Buffer::Buffer(Buffer&& buffer) noexcept {
-    this->buffer        = buffer.buffer;
-    this->address_range = buffer.address_range;
-    this->allocation    = buffer.allocation;
-    this->p_device      = buffer.p_device;
-    this->p_data        = buffer.p_data;
-    this->usage         = buffer.usage;
-
-    buffer.reset_items();
+    this->operator = (std::move(buffer));
 }
 
 constexpr void Buffer::operator = (Buffer&& buffer) noexcept {
@@ -80,13 +73,13 @@ constexpr void Buffer::operator = (Buffer&& buffer) noexcept {
 }
 
 Result Buffer::create(Device& device, VkDeviceSize size, Usage::Value usage) {
-    if constexpr (!unsafe_check) if (device.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("BUFFER", "TO FUNCTION \"create\" PASSED INVALID DEVICE");
+    if (device.is_invalid()) {
+        logger.warning("BUFFER : TO FUNCTION \"create\" PASSED INVALID DEVICE", "");
         return Error::InvalidDevice;
     }
 
-    if constexpr (!unsafe_check) if (size == 0) {
-        if constexpr (!unsafe_log) logger.warning("BUFFER", "TO FUNCTION \"create\" PASSED SIZE 0");
+    if (size == 0) {
+        logger.warning("BUFFER : TO FUNCTION \"create\" PASSED SIZE 0", "");
         return Error::InvalidParameter;
     }
 
@@ -112,8 +105,8 @@ Result Buffer::create(Device& device, VkDeviceSize size, Usage::Value usage) {
 
     Result result = vmaCreateBuffer(device.allocator, &create_info, &allocation_create_info, &this->buffer, &this->allocation, nullptr);
 
-    if constexpr (!unsafe_check) if (result.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("BUFFER", "FAILED TO CREATE [ ERROR: {} ]", result.get_name());
+    if (result.is_invalid()) {
+        logger.warning("BUFFER : FAILED TO CREATE", "ERROR: {}", result.get_name());
         return result;
     }
 
@@ -125,16 +118,16 @@ Result Buffer::create(Device& device, VkDeviceSize size, Usage::Value usage) {
 
         this->address_range.address = vkGetBufferDeviceAddress(device, &address_info);
 
-        if constexpr (!unsafe_check) if (this->address_range.address == 0) {
-            if constexpr (!unsafe_log) logger.warning("BUFFER", "IN FUNCTION \"create\" FAILED TO GET BUFFER'S ADDRESS");
+        if (this->address_range.address == 0) {
+            logger.warning("BUFFER : IN FUNCTION \"create\" FAILED TO GET BUFFER'S DEVICE ADDRESS", "");
             return Error::InvalidDeviceAddress;
         }
     }
 
     result = vmaMapMemory(device.allocator, this->allocation, &this->p_data);
 
-    if constexpr (!unsafe_check && !unsafe_log) if (result.is_invalid())
-        logger.warning("BUFFER", "IN FUNCTION \"create\" FAILED TO MAP MEMORY [ ERROR: {} ]", result.get_name());
+    if (result.is_invalid())
+        logger.warning("BUFFER : IN FUNCTION \"create\" FAILED TO MAP MEMORY", "ERROR: {}", result.get_name());
 
     return result;
 }

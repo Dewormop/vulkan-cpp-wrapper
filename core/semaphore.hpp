@@ -57,15 +57,12 @@ Semaphores<count>::~Semaphores() {
 
         this->reset_items();
 
-    } else if constexpr (!unsafe_log) logger.warning("SEMAPHORES-ARRAY", "NON VALID OBJECT CALLED DESTRUCTOR");
+    } else logger.warning("SEMAPHORES-ARRAY : NON VALID OBJECT CALLED DESTRUCTOR", "");
 }
 
 template<u32 count>
 constexpr Semaphores<count>::Semaphores(Semaphores&& semaphores) noexcept {
-    this->semaphores = std::move(semaphores.semaphores);
-    this->p_device   = semaphores.p_device;
-
-    semaphores.reset_items();
+    this->operator = (std::move(semaphores));
 }
 
 template<u32 count>
@@ -78,8 +75,8 @@ constexpr void Semaphores<count>::operator = (Semaphores&& semaphores) noexcept 
 
 template<u32 count>
 Result Semaphores<count>::create(Device& device) {
-    if constexpr (!unsafe_check) if (device.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("SEMAPHORES-ARRAY", "TO FUNCTION \"create\" PASSED INVALID DEVICE");
+    if (device.is_invalid()) {
+        logger.warning("SEMAPHORES-ARRAY : TO FUNCTION \"create\" PASSED INVALID DEVICE", "");
         return Error::InvalidDevice;
     }
 
@@ -92,8 +89,8 @@ Result Semaphores<count>::create(Device& device) {
     for (auto& semaphore : this->semaphores) {
         Result result = vkCreateSemaphore(device, &create_info, nullptr, &semaphore);
 
-        if constexpr (!unsafe_check) if (result.is_invalid()) {
-            if constexpr (!unsafe_log) logger.warning("SEMAPHORES-ARRAY", "FAILED TO CREATE [ ERROR: {} ]", result.get_name());
+        if (result.is_invalid()) {
+            logger.warning("SEMAPHORES-ARRAY : FAILED TO CREATE", "ERROR: {}", result.get_name());
             this->~Semaphores();
             return result;
         }
@@ -104,8 +101,7 @@ Result Semaphores<count>::create(Device& device) {
 
 template<u32 count>
 constexpr Semaphore Semaphores<count>::operator [] (u32 index) {
-    if constexpr (!unsafe_check && !unsafe_log)
-        if (index >= this->semaphores.size()) logger.warning("SEMAPHORES-ARRAY", "INDEX OUT OF BOUNCE [ INDEX: {}, SIZE: {} ]", index, this->semaphores.size());
+    if (index >= this->semaphores.size()) logger.warning("SEMAPHORES-ARRAY : INDEX OUT OF BOUNCE", "INDEX: {}, SIZE: {}", index, this->semaphores.size());
 
     return { this->semaphores[index], this->get_device() };
 }
@@ -144,15 +140,11 @@ Semaphores<0>::~Semaphores() {
 
         this->reset_items();
 
-    } else if constexpr (!unsafe_log) logger.warning("SEMAPHORES-VECTOR", "NON VALID OBJECT CALLED DESTRUCTOR");
+    } else logger.warning("SEMAPHORES-VECTOR : NON-VALID OBJECT CALLED DESTRUCTOR", "");
 }
 
 constexpr Semaphores<0>::Semaphores(Semaphores&& semaphores) noexcept {
-    this->semaphores = std::move(semaphores.semaphores);
-    this->p_device   = semaphores.p_device;
-
-    semaphores.reset_items();
-}
+    this->operator = (std::move(semaphores));
 
 constexpr void Semaphores<0>::operator = (Semaphores&& semaphores) noexcept {
     this->semaphores = std::move(semaphores.semaphores);
@@ -162,8 +154,8 @@ constexpr void Semaphores<0>::operator = (Semaphores&& semaphores) noexcept {
 }
 
 Result Semaphores<0>::create(Device& device, u32 count) {
-    if constexpr (!unsafe_check) if (device.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("SEMAPHORES-VECTOR", "TO FUNCTION \"create\" PASSED INVALID DEVICE");
+    if (device.is_invalid()) {
+        logger.warning("SEMAPHORES-VECTOR : TO FUNCTION \"create\" PASSED INVALID DEVICE", "");
         return Error::InvalidDevice;
     }
 
@@ -177,8 +169,8 @@ Result Semaphores<0>::create(Device& device, u32 count) {
     for (auto& semaphore : this->semaphores) {
         Result result = vkCreateSemaphore(device, &create_info, nullptr, &semaphore);
 
-        if constexpr (!unsafe_check) if (result.is_invalid()) {
-            if constexpr (!unsafe_log) logger.warning("SEMAPHORES-VECTOR", "FAILED TO CREATE [ ERROR: {} ]", result.get_name());
+        if (result.is_invalid()) {
+            logger.warning("SEMAPHORES-VECTOR : FAILED TO CREATE", "ERROR: {}", result.get_name());
             this->~Semaphores();
             return result;
         }
@@ -188,8 +180,7 @@ Result Semaphores<0>::create(Device& device, u32 count) {
 }
 
 constexpr Semaphore Semaphores<0>::operator [] (u32 index) {
-    if constexpr (!unsafe_check && !unsafe_log)
-        if (index >= this->semaphores.size()) logger.warning("SEMAPHORES-VECTOR", "INDEX OUT OF BOUNCE [ INDEX: {}, SIZE: {} ]", index, this->semaphores.size());
+    if (index >= this->semaphores.size()) logger.warning("SEMAPHORES-VECTOR : INDEX OUT OF BOUNCE", "INDEX: {}, SIZE: {}", index, this->semaphores.size());
 
     return { this->semaphores[index], this->get_device() };
 }

@@ -47,14 +47,7 @@ DescriptorHeap::~DescriptorHeap() {
 }
 
 constexpr DescriptorHeap::DescriptorHeap(DescriptorHeap&& descriptor) noexcept {
-    this->resources_info            = std::move(descriptor.resources_info);
-    this->resources_additional_info = std::move(descriptor.resources_additional_info);
-    this->heap_buffer               = std::move(descriptor.heap_buffer);
-    this->reserved_range            = descriptor.reserved_range;
-    this->align_offset              = descriptor.align_offset;
-    this->descriptor_size           = descriptor.descriptor_size;
-
-    descriptor.reset_items();
+    this->operator = (std::move(descriptor));
 }
 
 constexpr void DescriptorHeap::operator = (DescriptorHeap&& descriptor) noexcept {
@@ -74,12 +67,12 @@ constexpr void DescriptorHeap::add_resource(const std::vector<Buffer>& buffers) 
 
     for (u64 i = 0; i < buffers.size(); ++i) {
         if      (buffers[i].usage & Buffer::Usage::Uniform) {
-            resource_type        = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-            resource_spirv_type |= VK_SPIRV_RESOURCE_TYPE_UNIFORM_BUFFER_BIT_EXT;
+            resource_type       = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+            resource_spirv_type = VK_SPIRV_RESOURCE_TYPE_UNIFORM_BUFFER_BIT_EXT;
         }
         else if (buffers[i].usage & Buffer::Usage::Storage) {
-            resource_type        = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-            resource_spirv_type |= VK_SPIRV_RESOURCE_TYPE_READ_WRITE_STORAGE_BUFFER_BIT_EXT;
+            resource_type       = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            resource_spirv_type = VK_SPIRV_RESOURCE_TYPE_READ_WRITE_STORAGE_BUFFER_BIT_EXT;
         }
 
         this->resources_info.push_back(VkResourceDescriptorInfoEXT {
@@ -102,12 +95,12 @@ constexpr void DescriptorHeap::add_resource(const Buffer& buffer) {
     VkSpirvResourceTypeFlagsEXT resource_spirv_type = {};
 
     if      (buffer.usage & Buffer::Usage::Uniform) {
-        resource_type        = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        resource_spirv_type |= VK_SPIRV_RESOURCE_TYPE_UNIFORM_BUFFER_BIT_EXT;
+        resource_type       = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+        resource_spirv_type = VK_SPIRV_RESOURCE_TYPE_UNIFORM_BUFFER_BIT_EXT;
     }
     else if (buffer.usage & Buffer::Usage::Storage) {
-        resource_type        = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        resource_spirv_type |= VK_SPIRV_RESOURCE_TYPE_READ_WRITE_STORAGE_BUFFER_BIT_EXT;
+        resource_type       = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        resource_spirv_type = VK_SPIRV_RESOURCE_TYPE_READ_WRITE_STORAGE_BUFFER_BIT_EXT;
     }
 
     this->resources_info.push_back(VkResourceDescriptorInfoEXT {
@@ -126,16 +119,16 @@ constexpr void DescriptorHeap::add_resource(const Buffer& buffer) {
 
 constexpr void DescriptorHeap::add_resource(std::vector<Image>& images, Image::Layout layout) {
     VkDescriptorType            resource_type       = {};
-    VkSpirvResourceTypeFlagsEXT resource_spirv_type = {};    
+    VkSpirvResourceTypeFlagsEXT resource_spirv_type = {};
 
     for (u64 i = 0; i < images.size(); ++i) {
         if      (images[i].usage & Image::Usage::Storage) {
-            resource_type        = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-            resource_spirv_type |= VK_SPIRV_RESOURCE_TYPE_READ_WRITE_IMAGE_BIT_EXT;
+            resource_type       = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+            resource_spirv_type = VK_SPIRV_RESOURCE_TYPE_READ_WRITE_IMAGE_BIT_EXT;
         }
         else if (images[i].usage & Image::Usage::Sampled) {
-            resource_type        = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-            resource_spirv_type |= VK_SPIRV_RESOURCE_TYPE_SAMPLED_IMAGE_BIT_EXT;
+            resource_type       = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+            resource_spirv_type = VK_SPIRV_RESOURCE_TYPE_SAMPLED_IMAGE_BIT_EXT;
         }
 
         images[i].info.layout = static_cast<VkImageLayout>(layout);
@@ -157,15 +150,15 @@ constexpr void DescriptorHeap::add_resource(std::vector<Image>& images, Image::L
 
 constexpr void DescriptorHeap::add_resource(Image& image, Image::Layout layout) {
     VkDescriptorType            resource_type       = {};
-    VkSpirvResourceTypeFlagsEXT resource_spirv_type = {};    
+    VkSpirvResourceTypeFlagsEXT resource_spirv_type = {};
 
     if      (image.usage & Image::Usage::Storage) {
-        resource_type        = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-        resource_spirv_type |= VK_SPIRV_RESOURCE_TYPE_READ_WRITE_IMAGE_BIT_EXT;
+        resource_type       = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+        resource_spirv_type = VK_SPIRV_RESOURCE_TYPE_READ_WRITE_IMAGE_BIT_EXT;
     }
     else if (image.usage & Image::Usage::Sampled) {
-        resource_type        = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-        resource_spirv_type |= VK_SPIRV_RESOURCE_TYPE_SAMPLED_IMAGE_BIT_EXT;
+        resource_type       = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+        resource_spirv_type = VK_SPIRV_RESOURCE_TYPE_SAMPLED_IMAGE_BIT_EXT;
     }
 
     image.info.layout = static_cast<VkImageLayout>(layout);
@@ -185,8 +178,8 @@ constexpr void DescriptorHeap::add_resource(Image& image, Image::Layout layout) 
 }
 
 Result DescriptorHeap::create(Device& device) {
-    if constexpr (!unsafe_check) if (device.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("DESCRIPTOR HEAP", "TO FUNCTION \"create\" PASSED INVALID DEVICE");
+    if (device.is_invalid()) {
+        logger.warning("DESCRIPTOR-HEAP : TO FUNCTION \"create\" PASSED INVALID DEVICE", "");
         return Error::InvalidDevice;
     }
 
@@ -197,8 +190,8 @@ Result DescriptorHeap::create(Device& device) {
 
     Result result = this->heap_buffer.create(device, this->reserved_range + device.physical_device.descriptor_heap_properties.resourceHeapAlignment + this->descriptor_size * resource_descriptors.size(), Buffer::Usage::DescriptorHeap | Buffer::Usage::ShaderDeviceAddress);
 
-    if constexpr (!unsafe_check) if (result.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("DESCRIPTOR HEAP", "FAILED TO CREATE [ ERROR: {} ]", result.get_name());
+    if (result.is_invalid()) {
+        logger.warning("DESCRIPTOR-HEAP : FAILED TO CREATE", "ERROR: {}", result.get_name());
         this->reset_items();
         return result;
     }
@@ -208,14 +201,13 @@ Result DescriptorHeap::create(Device& device) {
     this->heap_buffer.address_range.address += this->align_offset;
     this->heap_buffer.address_range.size    -= this->align_offset;
 
-    for (u64 i = 0; i < this->resources_info.size(); ++i) {
+    for (u64 i = 0; i < this->resources_info.size(); ++i)
         resource_descriptors[i].address = reinterpret_cast<std::byte*>(this->heap_buffer.get_data()) + (this->align_offset + this->reserved_range + this->descriptor_size * i);
-    }
 
     result = device.get_instance().vkWriteResourceDescriptorsEXT(device, static_cast<u32>(this->resources_info.size()), this->resources_info.data(), resource_descriptors.data());
 
-    if constexpr (!unsafe_check) if (result.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("DESCRIPTOR HEAP", "IN FUNCTION \"create\" FAILED TO GET RESOURCE DESCRIPTORS [ ERROR: {} ]", result.get_name());
+    if (result.is_invalid()) {
+        logger.warning("DESCRIPTOR-HEAP : IN FUNCTION \"create\" FAILED TO GET RESOURCE DESCRIPTORS", "ERROR: {}", result.get_name());
         this->reset_items();
     }
 
@@ -223,8 +215,8 @@ Result DescriptorHeap::create(Device& device) {
 }
 
 Result DescriptorHeap::cmd_bind(CommandBuffer command_buffer) {
-    if constexpr (!unsafe_check) if (command_buffer.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("DESCRIPTOR HEAP", "TO FUNCTION \"cmd_bind\" PASSED INVALID COMMAND BUFFER");
+    if (command_buffer.is_invalid()) {
+        logger.warning("DESCRIPTOR-HEAP : TO FUNCTION \"cmd_bind\" PASSED INVALID COMMAND BUFFER", "");
         return Error::InvalidCommandBuffer;
     }
 

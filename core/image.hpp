@@ -46,15 +46,8 @@ struct Image : public ImageBase {
     constexpr void reset_items();
 };
 
-constexpr Image::Image(Image&& image) noexcept : ImageBase(std::move(image)) {
-    this->info       = image.info;
-    this->view_info  = image.view_info;
-    this->extent     = image.extent;
-    this->usage      = image.usage;
-    this->p_device   = image.p_device;
-    this->allocation = image.allocation;
-
-    image.reset_items();
+constexpr Image::Image(Image&& image) noexcept {
+    this->operator = (std::move(image));
 }
 
 constexpr void Image::operator = (Image&& image) noexcept {
@@ -85,7 +78,7 @@ Image::~Image() {
 
         this->reset_items();
 
-    } else if constexpr (!unsafe_log) if (this->image == nullptr) logger.warning("Image", "NON-VALID OBJECT CALLED DESTRUCTOR");
+    } else if (this->image == nullptr) logger.warning("Image : NON-VALID OBJECT CALLED DESTRUCTOR", "");
 }
 
 Result Image::create(Device& device, VkExtent2D extent, u32 depth, Usage::Value usage, VkFormat format, VkImageAspectFlags aspect) {
@@ -93,12 +86,12 @@ Result Image::create(Device& device, VkExtent2D extent, u32 depth, Usage::Value 
 }
 
 Result Image::create(Device& device, VkExtent3D extent, Usage::Value usage, VkFormat format, VkImageAspectFlags aspect) {
-    if constexpr (!unsafe_check) if (device.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("IMAGE", "TO FUNCTION \"create\" PASSED INVALID DEVICE");
+    if (device.is_invalid()) {
+        logger.warning("IMAGE : TO FUNCTION \"create\" PASSED INVALID DEVICE", "");
         return Error::InvalidDevice;
     }
 
-    this->extent   = extent;
+    this->extent = extent;
 
     this->p_device = &device;
 
@@ -150,8 +143,8 @@ Result Image::create(Device& device, VkExtent3D extent, Usage::Value usage, VkFo
 
     Result result = vmaCreateImage(device.allocator, &create_info, &allocation_info, &this->image, &this->allocation, nullptr);
 
-    if constexpr (!unsafe_check) if (result.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("IMAGE", "FAILED TO CREATE [ ERROR: {} ]", result.get_name());
+    if (result.is_invalid()) {
+        logger.warning("IMAGE : FAILED TO CREATE", "ERROR: {}", result.get_name());
         this->reset_items();
     }
 

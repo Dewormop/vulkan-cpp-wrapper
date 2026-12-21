@@ -21,8 +21,8 @@ Result CommandBuffer::begin() {
 
     Result result = vkBeginCommandBuffer(this->command_buffer, &begin_info);
 
-    if constexpr (!unsafe_check) if (result.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("COMMAND BUFFER", "FAILED TO BEGIN [ ERROR: {} ]", result.get_name());
+    if (result.is_invalid()) {
+        logger.warning("COMMAND BUFFER : FAILED TO BEGIN RECORD", "ERROR: {}", result.get_name());
         return result;
     }
 
@@ -32,8 +32,8 @@ Result CommandBuffer::begin() {
 Result CommandBuffer::end() {
     Result result = vkEndCommandBuffer(this->command_buffer);
 
-    if constexpr (!unsafe_check) if (result.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("COMMAND BUFFER", "FAILED TO END [ ERROR: {} ]", result.get_name());
+    if (result.is_invalid()) {
+        logger.warning("COMMAND BUFFER : FAILED TO END RECORD", "ERROR: {}", result.get_name());
         return result;
     }
 
@@ -76,15 +76,12 @@ CommandBuffers<count>::~CommandBuffers() {
 
         this->reset_items();
 
-    } else if constexpr (!unsafe_log) logger.warning("COMMAND BUFFERS-ARRAY", "NON-VALID OBJECT CALLED DESTRUCTOR");
+    } else logger.warning("COMMAND BUFFERS-ARRAY : NON-VALID OBJECT CALLED DESTRUCTOR", "");
 }
 
 template<u32 count>
 constexpr CommandBuffers<count>::CommandBuffers(CommandBuffers&& command_buffers) noexcept {
-    this->command_buffers = std::move(command_buffers.command_buffers);
-    this->p_queue         = command_buffers.p_queue;
-
-    command_buffers.reset_items();
+    this->operator = (std::move(command_buffers));
 }
 
 template<u32 count>
@@ -97,8 +94,8 @@ constexpr void CommandBuffers<count>::operator = (CommandBuffers&& command_buffe
 
 template<u32 count>
 Result CommandBuffers<count>::create(Queue& queue) {
-    if constexpr (!unsafe_check) if (queue.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("COMMAND BUFFERS-ARRAY", "TO FUNCTION \"create\" PASSED INVALID QUEUE");
+    if (queue.is_invalid()) {
+        logger.warning("COMMAND BUFFERS-ARRAY : TO FUNCTION \"create\" PASSED INVALID QUEUE", "");
         return Error::InvalidQueue;
     }
 
@@ -113,8 +110,8 @@ Result CommandBuffers<count>::create(Queue& queue) {
 
     Result result = vkAllocateCommandBuffers(queue.get_device(), &allocate_info, reinterpret_cast<VkCommandBuffer*>(this->command_buffers.data()));
 
-    if constexpr (!unsafe_check) if (result.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("COMMAND BUFFERS-ARRAY", "FAILED TO CREATE [ ERROR: {} ]", result.get_name());
+    if (result.is_invalid()) {
+        logger.warning("COMMAND BUFFERS-ARRAY : FAILED TO CREATE", "ERROR: {}", result.get_name());
         this->reset_items();
     }
 
@@ -123,8 +120,7 @@ Result CommandBuffers<count>::create(Queue& queue) {
 
 template<u32 count>
 constexpr CommandBuffer& CommandBuffers<count>::operator [] (u32 index) {
-    if constexpr (!unsafe_check && !unsafe_log)
-        if (index >= this->command_buffers.size()) logger.warning("COMMAND BUFFERS-ARRAY", "INDEX OUT OF BOUNCE [ INDEX: {}, SIZE: {} ]", index, this->command_buffers.size());
+    if (index >= this->command_buffers.size()) logger.warning("COMMAND BUFFERS-ARRAY : INDEX OUT OF BOUNCE", "INDEX: {}, SIZE: {}", index, this->command_buffers.size());
 
     return this->command_buffers[index];
 }
@@ -163,14 +159,11 @@ CommandBuffers<0>::~CommandBuffers() {
 
         this->reset_items();
 
-    } else if constexpr (!unsafe_log) logger.warning("COMMAND BUFFERS-VECTOR", "NON VALID OBJECT CALLED DESTRUCTOR");
+    } else logger.warning("COMMAND BUFFERS-VECTOR : NON-VALID OBJECT CALLED DESTRUCTOR", "");
 }
 
 constexpr CommandBuffers<0>::CommandBuffers(CommandBuffers&& command_buffers) noexcept {
-    this->command_buffers = std::move(command_buffers.command_buffers);
-    this->p_queue         = command_buffers.p_queue;
-
-    command_buffers.reset_items();
+    this->operator = (std::move(command_buffers));
 }
 
 constexpr void CommandBuffers<0>::operator = (CommandBuffers&& command_buffers) noexcept {
@@ -181,8 +174,8 @@ constexpr void CommandBuffers<0>::operator = (CommandBuffers&& command_buffers) 
 }
 
 Result CommandBuffers<0>::create(Queue& queue, u32 count) {
-    if constexpr (!unsafe_check) if (queue.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("COMMAND BUFFERS-VECTOR", "TO FUNCTION \"create\" PASSED INVALID QUEUE");
+    if (queue.is_invalid()) {
+        logger.warning("COMMAND BUFFERS-VECTOR : TO FUNCTION \"create\" PASSED INVALID QUEUE", "");
         return Error::InvalidQueue;
     }
 
@@ -198,8 +191,8 @@ Result CommandBuffers<0>::create(Queue& queue, u32 count) {
 
     Result result = vkAllocateCommandBuffers(queue.get_device(), &allocate_info, reinterpret_cast<VkCommandBuffer*>(this->command_buffers.data()));
 
-    if constexpr (!unsafe_check) if (result.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("COMMAND BUFFERS-VECTOR", "FAILED TO CREATE [ ERROR: {} ]", result.get_name());
+    if (result.is_invalid()) {
+        logger.warning("COMMAND BUFFERS-VECTOR : FAILED TO CREATE", "ERROR: {}", result.get_name());
         this->reset_items();
     }
 
@@ -207,8 +200,7 @@ Result CommandBuffers<0>::create(Queue& queue, u32 count) {
 }
 
 constexpr CommandBuffer& CommandBuffers<0>::operator [] (u32 index) {
-    if constexpr (!unsafe_check && !unsafe_log)
-        if (index >= this->command_buffers.size()) logger.warning("COMMAND BUFFERS-VECTOR", "INDEX OUT OF BOUNCE [ INDEX: {}, SIZE: {} ]", index, this->command_buffers.size());
+    if (index >= this->command_buffers.size()) logger.warning("COMMAND BUFFERS-VECTOR : INDEX OUT OF BOUNCE", "INDEX: {}, SIZE: {}", index, this->command_buffers.size());
 
     return this->command_buffers[index];
 }

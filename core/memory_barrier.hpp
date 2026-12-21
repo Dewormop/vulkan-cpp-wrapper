@@ -7,8 +7,8 @@ struct MemoryBarrier {
 };
 
 Result MemoryBarrier::add_image_translation(ImageBase& image_base, VkImageLayout new_layout, VkAccessFlags2 new_access, VkPipelineStageFlags2 new_stage) {
-    if constexpr (!unsafe_check) if (image_base.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("MEMORY BARRIER", "TO FUNCTION \"add_image_translation\" PASSED INVALID IMAGE");
+    if (image_base.is_invalid()) {
+        logger.warning("MEMORY BARRIER : TO FUNCTION \"add_image_translation\" PASSED INVALID IMAGE", "");
         return Error::InvalidDevice;
     }
 
@@ -21,7 +21,7 @@ Result MemoryBarrier::add_image_translation(ImageBase& image_base, VkImageLayout
         .oldLayout        = image_base.layout,
         .newLayout        = new_layout,
         .image            = image_base.image,
-        .subresourceRange = image_base.subresource_range 
+        .subresourceRange = image_base.subresource_range
     });
 
     image_base.set_items(new_layout, new_access, new_stage);
@@ -30,8 +30,8 @@ Result MemoryBarrier::add_image_translation(ImageBase& image_base, VkImageLayout
 }
 
 Result MemoryBarrier::cmd_set(CommandBuffer command_buffer) {
-    if constexpr (!unsafe_check) if (command_buffer.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("MEMORY BARRIER", "TO FUNCTION \"cmd_set_barrier\" PASSED INVALID COMMAND BUFFER");
+    if (command_buffer.is_invalid()) {
+        logger.warning("MEMORY BARRIER : TO FUNCTION \"cmd_set\" PASSED INVALID COMMAND BUFFER", "");
         return Error::InvalidCommandBuffer;
     }
 

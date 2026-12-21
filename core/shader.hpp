@@ -49,11 +49,7 @@ constexpr void Shader::reset_items() {
 }
 
 constexpr Shader::Shader(Shader&& shader) noexcept {
-    this->handle   = shader.handle;
-    this->p_device = shader.p_device;
-    this->stage    = shader.stage;
-
-    shader.reset_items();
+    this->operator = (std::move(shader));
 }
 
 constexpr void Shader::operator = (Shader&& shader) noexcept {
@@ -70,19 +66,19 @@ Shader::~Shader() {
 
         this->reset_items();
 
-    } else if constexpr (!unsafe_log) logger.warning("SHADER", "NON-VALID OBJECT CALLED DESTRUCTOR");
+    } else logger.warning("SHADER : NON-VALID OBJECT CALLED DESTRUCTOR", "");
 }
 
 Result Shader::create(DescriptorHeap& descriptor, std::string_view main_name, std::string_view shader_path, Stage::Type stage, Stage::Value next_stage) {    
-    if constexpr (!unsafe_check) if (descriptor.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("SHADER", "TO FUNCTION \"create\" PASSED INVALID DESCRIPTOR HEAP");
+    if (descriptor.is_invalid()) {
+        logger.warning("SHADER : TO FUNCTION \"create\" PASSED INVALID DESCRIPTOR HEAP", "");
         return Error::InvalidDescriptorHeap;
     }
 
     std::ifstream file_object(shader_path.data(), std::ios::ate | std::ios::binary);
 
-    if constexpr (!unsafe_check) if (!file_object.is_open()) {
-        if constexpr (!unsafe_log) logger.warning("SHADER", "TO FUNCTION \"create\" PASSED INVALID SHADER PATH");
+    if (!file_object.is_open()) {
+        logger.warning("SHADER : TO FUNCTION \"create\" PASSED INVALID SHADER PATH", "");
         return Error::InvalidPath;
     }
 
@@ -134,8 +130,8 @@ Result Shader::create(DescriptorHeap& descriptor, std::string_view main_name, st
 
     Result result = this->get_device().p_instance->vkCreateShadersEXT(this->get_device(), 1, &create_info, nullptr, &this->handle);
 
-    if constexpr (!unsafe_check) if (result.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("SHADER", "FAILED TO CREATE [ ERROR: {} ]", result.get_name());
+    if (result.is_invalid()) {
+        logger.warning("SHADER : FAILED TO CREATE", "ERROR: {}", result.get_name());
         this->reset_items();
     }
 

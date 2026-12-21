@@ -24,23 +24,7 @@ struct ImageBase {
 };
 
 constexpr ImageBase::ImageBase(ImageBase&& image) noexcept {
-    this->image             = image.image;
-    this->subresource_range = image.subresource_range;
-    this->layout            = image.layout;
-    this->l_layout          = image.l_layout;
-    this->access            = image.access;
-    this->l_access          = image.l_access;
-    this->stage             = image.stage;
-    this->l_stage           = image.l_stage;
-
-    image.image             = nullptr;
-    image.subresource_range = {};
-    image.layout            = VK_IMAGE_LAYOUT_UNDEFINED;
-    image.l_layout          = VK_IMAGE_LAYOUT_UNDEFINED;
-    image.access            = VK_ACCESS_2_NONE;
-    image.l_access          = VK_ACCESS_2_NONE;
-    image.stage             = VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT;
-    image.l_stage           = VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT;
+    this->operator = (std::move(image));
 }
 
 constexpr void ImageBase::operator = (ImageBase&& image) noexcept {
@@ -78,13 +62,9 @@ constexpr void ImageBase::swap_items() {
 }
 
 constexpr void ImageBase::reset_items() {
-    this->swap_items();
+    this->set_items(VK_IMAGE_LAYOUT_UNDEFINED, VK_ACCESS_2_NONE, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT);
 
     this->subresource_range = {};
-
-    this->layout = VK_IMAGE_LAYOUT_UNDEFINED;
-    this->access = VK_ACCESS_2_NONE;
-    this->stage  = VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT;
 }
 
 constexpr void ImageBase::set_items(VkImageLayout layout, VkAccessFlags2 access, VkPipelineStageFlags2 stage) {
@@ -96,8 +76,8 @@ constexpr void ImageBase::set_items(VkImageLayout layout, VkAccessFlags2 access,
 }
 
 Result ImageBase::cmd_copy(CommandBuffer command_buffer, const ImageBase& image, const std::vector<VkImageCopy>& copy_regions) {
-    if constexpr (!unsafe_check) if (command_buffer.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("IMAGE-BASE", "TO FUNCTION \"cmd_copy\" PASSED INVALID COMMAND BUFFER");
+    if (command_buffer.is_invalid()) {
+        logger.warning("IMAGE-BASE : TO FUNCTION \"cmd_copy\" PASSED INVALID COMMAND BUFFER", "");
         return Error::InvalidCommandBuffer;
     }
 
@@ -107,8 +87,8 @@ Result ImageBase::cmd_copy(CommandBuffer command_buffer, const ImageBase& image,
 }
 
 Result ImageBase::cmd_clear(CommandBuffer command_buffer, VkClearColorValue clear_color) {
-    if constexpr (!unsafe_check) if (command_buffer.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("IMAGE-BASE", "TO FUNCTION \"cmd_copy\" PASSED INVALID COMMAND BUFFER");
+    if (command_buffer.is_invalid()) {
+        logger.warning("IMAGE-BASE : TO FUNCTION \"cmd_copy\" PASSED INVALID COMMAND BUFFER", "");
         return Error::InvalidCommandBuffer;
     }
 

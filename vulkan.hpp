@@ -1,8 +1,5 @@
 #include <vulkan/vulkan.h>
 
-#define VMA_IMPLEMENTATION
-#include <vma/vk_mem_alloc.h>
-
 #include <vector>
 #include <format>
 #include <array>
@@ -13,36 +10,204 @@
 #include <queue>
 #include <chrono>
 
-#include "core/logger.hpp"
-Logger logger;
+
+#define VMA_IMPLEMENTATION
+
+#include "libraries/vma/vk_mem_alloc.h"
 
 #include "libraries/result_type/result_type.hpp"
 
-enum class Error;
-#include "core/error.hpp"
-using Result = ResultType<Error, Error::Success, int>;
+#include "core/logger.hpp"
 
-#ifdef VULKAN_HPP_USING_GRAPHICS
-    #include <glfw3.h>
-#endif
+Logger logger;
 
-using u64 = unsigned long long;
-using i64 = long long;
-using u32 = unsigned int;
-using u8  = unsigned char;
+namespace Vulkan {
+    enum class Error;
+};
 
-constexpr bool unsafe_log   = false;
-constexpr bool unsafe_check = false;
+#include "core/errors.hpp"
+
+namespace Vulkan {
+    using u64 = unsigned long long;
+    using i64 = long long;
+    using u32 = unsigned int;
+    using u8  = unsigned char;
+
+    using Result = ResultType<Error, Error::Success, int>;
+
+    struct GetElements {
+        struct Usage {
+            using Value = int;
+            enum : Value {
+                Default               = 0,
+                WithCheck             = 1,
+                RequiredStructureType = 2,
+            };
+        };
+
+        template<typename Element>
+        struct Elements {
+            Result               result;
+            std::vector<Element> elements;
+        };
+
+        template<typename TargetType, typename... Types>
+        static constexpr bool is_included_prototype() { return (std::is_same_v<TargetType, Types> || ...); }
+
+        template<typename TargetType>
+        static constexpr bool is_included() { return is_included_prototype<TargetType, VkStructureType>(); }
+
+        template<Usage::Value usage, typename Element, typename Function, typename... Types>
+        static Elements<Element> function(Function&&, Types&&...);
+
+        private:
+        template<u32 MaxSize, typename RequiredType, typename Type, typename... Types>
+        static constexpr void get_arg(RequiredType&, const Type&, const Types&...);
+
+        template<bool is_with_check, u32 MaxSize, u32 Offset, typename Function, typename Type, typename... Types>
+        static void call_function(Result&, Function&&, Type&&, Types&&...);
+
+        template<typename Type, typename... Types>
+        static constexpr u32 get_offset();
+    };
+};
 
 #include "core/get_function_elements.hpp"
+
+namespace Vulkan {
+    PFN_vkGetPhysicalDeviceDescriptorSizeEXT get_descriptor_size        = nullptr;
+    PFN_vkWriteResourceDescriptorsEXT        write_resource_descriptors = nullptr;
+    PFN_vkCreateShadersEXT                   create_shaders             = nullptr;
+    PFN_vkDestroyShaderEXT                   destroy_shader             = nullptr;
+    PFN_vkCmdBindShadersEXT                  cmd_bind_shaders           = nullptr;
+    PFN_vkCmdBindResourceHeapEXT             cmd_bind_resource_heap     = nullptr;
+
+    struct Instance {
+        VkInstance handle = nullptr;
+
+        std::vector<std::string_view> extensions;
+        std::vector<std::string_view> available_extensions;
+        std::vector<std::string_view> layers;
+        std::vector<std::string_view> available_layers;
+
+        Result create();
+
+        Instance() {}
+
+        Instance(const Instance&) = delete;
+        Instance(Instance&&)      = delete;
+
+        Instance& operator = (const Instance&) = delete;
+        Instance& operator = (Instance&&)      = delete;
+
+        ~Instance();
+
+        constexpr operator VkInstance() { return this->handle; }
+
+        constexpr bool is_valid()   { return !this->is_invalid(); }
+        constexpr bool is_invalid() { return this->handle == nullptr; }
+    };
+
+    struct Device;
+    struct Fence;
+
+    struct Queue {
+        struct Usage {
+            using Value = VkQueueFlags;
+            enum : Value {
+                Graphic  = VK_QUEUE_GRAPHICS_BIT,
+                Compute  = VK_QUEUE_COMPUTE_BIT,
+                Transfer = VK_QUEUE_TRANSFER_BIT
+            };
+        };
+
+        Device*       p_device     = nullptr;
+        VkQueue       handle       = nullptr;
+        VkCommandPool command_pool = nullptr;
+        u32           index        = VK_QUEUE_FLAG_BITS_MAX_ENUM;
+
+        Queue() {}
+
+        Queue(const Queue&) = delete;
+        Queue(Queue&&)      = delete;
+
+        Queue& operator = (const Queue&) = delete;
+        Queue& operator = (Queue&&)      = delete;
+
+        ~Queue();
+
+        constexpr operator VkQueue() { return this->handle; }
+
+        inline Result submit(const std::vector<VkSubmitInfo2>& submit_info, Fence);
+        inline Result submit(const std::vector<VkSubmitInfo2>& submit_info);
+
+        inline Result wait_completion() { return vkQueueWaitIdle(this->handle); }
+
+        constexpr bool is_valid()   const { return !this->is_invalid(); }
+        constexpr bool is_invalid() const { return this->handle == nullptr; }
+
+        constexpr Device& get_device();
+    };
+
+    struct PhysicalDevice {
+        VkPhysicalDevice physical_device = nullptr;
+
+        VkPhysicalDeviceDescriptorHeapPropertiesEXT descriptor_heap_properties { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_HEAP_PROPERTIES_EXT };
+
+        constexpr operator VkPhysicalDevice() { return this->physical_device; }
+
+        inline VkPhysicalDeviceProperties get_properties();
+
+        constexpr bool is_valid()   const { return !this->is_invalid(); }
+        constexpr bool is_invalid() const { return this->physical_device == nullptr; }
+    };
+
+    struct Device {
+        VkDevice     handle     = nullptr;
+        Instance*    p_instance = nullptr;
+        VmaAllocator allocator  = nullptr;
+
+        PhysicalDevice physical_device;
+
+        std::vector<std::pair<Queue*, Queue::Usage::Value>> queues;
+
+        Result create(Instance&);
+        ~Device();
+
+        Device() {}
+
+        Device(const Device&) = delete;
+        Device(Device&&)      = delete;
+
+        Device& operator = (const Device&) = delete;
+        Device& operator = (Device&&)      = delete;
+
+        constexpr operator VkDevice() { return this->handle; }
+
+        inline Result wait_completion() { return vkDeviceWaitIdle(this->handle); }
+
+        constexpr void add_queue(Queue& queue, Queue::Usage::Value mask) { this->queues.push_back({&queue, mask}); }
+
+        constexpr bool is_valid()   const { return !this->is_invalid();     }
+        constexpr bool is_invalid() const { return this->handle == nullptr; }
+
+        constexpr Instance& get_instance() { return *this->p_instance; }
+
+        constexpr void reset_items();
+    };
+
+    struct FunctionLoader {
+        Device* p_device = nullptr;
+
+        FunctionLoader(Device& device) : p_device(&device) {}
+        ~FunctionLoader() { this->p_device = nullptr; }
+
+        template<typename Function>
+        Result load(Function&&);
+
+        constexpr Device& get_device() { return *this->p_device; }
+    };
+};
+
 #include "core/instance.hpp"
 #include "core/device.hpp"
-#include "core/command_buffer.hpp"
-#include "core/semaphore.hpp"
-#include "core/fences.hpp"
-#include "core/buffer.hpp"
-#include "core/image_base.hpp"
-#include "core/image.hpp"
-#include "core/descriptor_heap.hpp"
-#include "core/shader.hpp"
-#include "core/memory_barrier.hpp"

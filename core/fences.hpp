@@ -24,13 +24,13 @@ constexpr Fence::Fence(VkFence& fence, Device& device) {
 }
 
 inline Result Fence::is_signaled() {
-    if constexpr (!unsafe_check) if (this->is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("FENCE", "FUNCTION \"is_signaled\" WAS CALLED BY INVALID FENCE");
+    if (this->is_invalid()) {
+        logger.warning("FENCE : FUNCTION \"is_signaled\" WAS CALLED BY INVALID FENCE", "");
         return Error::InvalidFence;
     }
 
-    if constexpr (!unsafe_check) if (this->p_device == nullptr) {
-        if constexpr (!unsafe_log) logger.warning("FENCE", "IN FUNCTION \"is_signaled\" WAS USED INVALID DEVICE");
+    if (this->p_device == nullptr) {
+        logger.warning("FENCE : IN FUNCTION \"is_signaled\" WAS USED INVALID DEVICE", "");
         return Error::InvalidDevice;
     }
 
@@ -40,22 +40,21 @@ inline Result Fence::is_signaled() {
 
     result = vkResetFences(this->get_device(), 1, this->p_fence);
 
-    if constexpr (!unsafe_check && !unsafe_log)
-        if (result.is_invalid()) logger.warning("FENCE", "IN FUNCTION \"is_signaled\" FAILED TO RESET FENCE [ ERROR: {} ]", result.get_name());
+    if (result.is_invalid()) logger.warning("FENCE : IN FUNCTION \"is_signaled\" FAILED TO RESET FENCE", "ERROR: {}", result.get_name());
 
     return result;
 }
 
 Result Queue::submit(const std::vector<VkSubmitInfo2>& submit_info, Fence fence) {
-    if constexpr (!unsafe_check) if (fence.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("QUEUE", "TO FUNCTION \"submit\" WAS PASSED INVALID FENCE");
+    if (fence.is_invalid()) {
+        logger.warning("QUEUE : TO FUNCTION \"submit\" WAS PASSED INVALID FENCE", "");
         return Error::InvalidFence;
     }
 
     Result result = vkQueueSubmit2(this->handle, static_cast<u32>(submit_info.size()), submit_info.data(), fence);
 
-    if constexpr (!unsafe_check) if (result.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("QUEUE", "FAILED TO SUBMIT INFO [ ERROR: {} ]", result.get_name());
+    if (result.is_invalid()) {
+        logger.warning("QUEUE : FAILED TO SUBMIT INFO", "ERROR: {}", result.get_name());
         return result;
     }
 
@@ -98,15 +97,12 @@ Fences<count>::~Fences() {
 
         this->reset_items();
 
-    } else if constexpr (!unsafe_log) logger.warning("FENCES-ARRAY", "NON-VALID OBJECT CALLED DESTRUCTOR");
+    } else logger.warning("FENCES-ARRAY : NON-VALID OBJECT CALLED DESTRUCTOR", "");
 }
 
 template<u32 count>
 constexpr Fences<count>::Fences(Fences&& fences) noexcept {
-    this->fences   = std::move(fences.fences);
-    this->p_device = fences.p_device;
-
-    fences.reset_items();
+    this->operator = (std::move(fences));
 }
 
 template<u32 count>
@@ -119,8 +115,8 @@ constexpr void Fences<count>::operator = (Fences&& fences) noexcept {
 
 template<u32 count>
 Result Fences<count>::create(Device& device) {
-    if constexpr (!unsafe_check) if (device.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("FENCES-ARRAY", "TO FUNCTION \"create\" PASSED INVALID DEVICE");
+    if (device.is_invalid()) {
+        logger.warning("FENCES-ARRAY : TO FUNCTION \"create\" PASSED INVALID DEVICE", "");
         return Error::InvalidDevice;
     }
 
@@ -134,8 +130,8 @@ Result Fences<count>::create(Device& device) {
     for (auto& fence : this->fences) {
         Result result = vkCreateFence(device, &create_info, nullptr, &fence);
 
-        if constexpr (!unsafe_check) if (result.is_invalid()) {
-            if constexpr (!unsafe_log) logger.warning("FENCES-ARRAY", "FAILED TO CREATE [ ERROR: {} ]", result.get_name());
+        if (result.is_invalid()) {
+            logger.warning("FENCES-ARRAY : FAILED TO CREATE", "ERROR: {}", result.get_name());
             this->~Fences();
             return result;
         }
@@ -146,8 +142,7 @@ Result Fences<count>::create(Device& device) {
 
 template<u32 count>
 constexpr Fence Fences<count>::operator [] (u32 index) {
-    if constexpr (!unsafe_check && !unsafe_log)
-        if (index >= this->fences.size()) logger.warning("FENCES-ARRAY", "INDEX OUT OF BOUNCE [ INDEX: {}, SIZE: {} ]", index, this->fences.size());
+    if (index >= this->fences.size()) logger.warning("FENCES-ARRAY : INDEX OUT OF BOUNCE", "INDEX: {}, SIZE: {}", index, this->fences.size());
 
     return { this->fences[index], this->get_device() };
 }
@@ -186,14 +181,11 @@ Fences<0>::~Fences() {
 
         this->reset_items();
 
-    } else logger.warning("FENCES-VECTOR", "NON VALID OBJECT CALLED DESTRUCTOR");
+    } else logger.warning("FENCES-VECTOR : NON-VALID OBJECT CALLED DESTRUCTOR", "");
 }
 
 constexpr Fences<0>::Fences(Fences&& fences) noexcept {
-    this->fences   = std::move(fences.fences);
-    this->p_device = fences.p_device;
-
-    fences.reset_items();
+    this->operator = (std::move(fences));
 }
 
 constexpr void Fences<0>::operator = (Fences&& fences) noexcept {
@@ -204,8 +196,8 @@ constexpr void Fences<0>::operator = (Fences&& fences) noexcept {
 }
 
 Result Fences<0>::create(Device& device, u32 count) {
-    if constexpr (!unsafe_check) if (device.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("FENCES-VECTOR", "TO FUNCTION \"create\" PASSED INVALID DEVICE");
+    if (device.is_invalid()) {
+        logger.warning("FENCES-VECTOR : TO FUNCTION \"create\" PASSED INVALID DEVICE", "");
         return Error::InvalidDevice;
     }
 
@@ -220,8 +212,8 @@ Result Fences<0>::create(Device& device, u32 count) {
     for (auto& fence : this->fences) {
         Result result = vkCreateFence(device, &create_info, nullptr, &fence);
 
-        if constexpr (!unsafe_check) if (result.is_invalid()) {
-            if constexpr (!unsafe_log) logger.warning("FENCES-VECTOR", "FAILED TO CREATE [ ERROR: {} ]", result.get_name());
+        if (result.is_invalid()) {
+            logger.warning("FENCES-VECTOR : FAILED TO CREATE", "ERROR: {} ", result.get_name());
             this->~Fences();
             return result;
         }
@@ -231,8 +223,7 @@ Result Fences<0>::create(Device& device, u32 count) {
 }
 
 constexpr Fence Fences<0>::operator [] (u32 index) {
-    if constexpr (!unsafe_check && !unsafe_log)
-        if (index >= this->fences.size()) logger.warning("FENCES-VECTOR", "INDEX OUT OF BOUNCE [ INDEX: {}, SIZE: {} ]", index, this->fences.size());
+    if (index >= this->fences.size()) logger.warning("FENCES-VECTOR : INDEX OUT OF BOUNCE", "INDEX: {}, SIZE: {}", index, this->fences.size());
 
     return { this->fences[index], this->get_device() };
 }
