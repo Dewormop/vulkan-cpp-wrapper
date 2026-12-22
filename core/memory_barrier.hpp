@@ -1,12 +1,14 @@
-struct MemoryBarrier {
-    std::vector<VkImageMemoryBarrier2> image_memory_barriers;
+namespace Vulkan {
+    struct MemoryBarrier {
+        std::vector<VkImageMemoryBarrier2> image_memory_barriers;
 
-    Result add_image_translation(ImageBase&, VkImageLayout, VkAccessFlags2, VkPipelineStageFlags2);
+        Result add_image_translation(ImageBase&, VkImageLayout, VkAccessFlags2, VkPipelineStageFlags2);
 
-    Result cmd_set(CommandBuffer);
+        Result cmd_set(CommandBuffer);
+    };
 };
 
-Result MemoryBarrier::add_image_translation(ImageBase& image_base, VkImageLayout new_layout, VkAccessFlags2 new_access, VkPipelineStageFlags2 new_stage) {
+Vulkan::Result Vulkan::MemoryBarrier::add_image_translation(ImageBase& image_base, VkImageLayout new_layout, VkAccessFlags2 new_access, VkPipelineStageFlags2 new_stage) {
     if (image_base.is_invalid()) {
         logger.warning("MEMORY BARRIER : TO FUNCTION \"add_image_translation\" PASSED INVALID IMAGE", "");
         return Error::InvalidDevice;
@@ -29,7 +31,7 @@ Result MemoryBarrier::add_image_translation(ImageBase& image_base, VkImageLayout
     return Error::Success;
 }
 
-Result MemoryBarrier::cmd_set(CommandBuffer command_buffer) {
+Vulkan::Result Vulkan::MemoryBarrier::cmd_set(CommandBuffer command_buffer) {
     if (command_buffer.is_invalid()) {
         logger.warning("MEMORY BARRIER : TO FUNCTION \"cmd_set\" PASSED INVALID COMMAND BUFFER", "");
         return Error::InvalidCommandBuffer;

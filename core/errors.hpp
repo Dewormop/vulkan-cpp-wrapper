@@ -24,6 +24,9 @@ enum class Vulkan::Error {
     InvalidDeviceAddress                      = -32,
     InvalidPhysicalDevice                     = -33,
 
+    UnloadedFunction                          = -34,
+    NoTargetValue                             = -35,
+
     Success                                   = VK_SUCCESS,
     NotReady                                  = VK_NOT_READY,
     Timeout                                   = VK_TIMEOUT,

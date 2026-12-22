@@ -1,40 +1,44 @@
-struct Swapchain {
-    VkSwapchainKHR handle = nullptr;
+namespace Vulkan {
+    struct Swapchain {
+        VkSwapchainKHR handle = nullptr;
 
-    Image::Usage::Value additional_usage;
-    VkFormat            format;
+        Image::Usage::Value additional_usage;
+        VkFormat            format;
 
-    std::vector<::Image> images;
+        std::vector<Vulkan::Image> images;
 
-    Window* p_window;
+        Window* p_window;
 
-    Result create(Window&, ::Image::Usage::Value additional_usage = 0);
+        Result create(Window&, Vulkan::Image::Usage::Value additional_usage = 0);
 
-    constexpr Swapchain() {}
-    ~Swapchain();
+        constexpr Swapchain() {}
+        ~Swapchain();
 
-    constexpr Swapchain(Swapchain&&)        noexcept;
-    constexpr void operator = (Swapchain&&) noexcept;
+        constexpr Swapchain(Swapchain&&)        noexcept;
+        constexpr void operator = (Swapchain&&) noexcept;
 
-    struct Image {
-        Result   result;
-        ::Image* p_image;
-        u32      index;
+        struct Image {
+            Result         result;
+            Vulkan::Image* p_image;
+            u32            index;
+        };
+
+        Image get_image(Semaphore, u64 timeout = 100);
+
+        constexpr bool is_valid()   const { return !this->is_invalid(); }
+        constexpr bool is_invalid() const { return this->handle == nullptr; }
+
+        constexpr Device&   get_device()   { return this->p_window->get_device(); }
+        constexpr Instance& get_instance() { return this->get_device().get_instance(); }
+
+        constexpr void reset_items();
+
+        private:
+        Result get_images(); 
     };
-    Image get_image(Semaphore, u64 timeout = 100);
-
-    constexpr bool is_valid()   const { return !this->is_invalid(); }
-    constexpr bool is_invalid() const { return this->handle == nullptr; }
-
-    constexpr Device& get_device() { return this->p_window->get_device(); }
-
-    constexpr void reset_items();
-
-    private:
-    Result get_images(); 
 };
 
-constexpr void Swapchain::reset_items() {
+constexpr void Vulkan::Swapchain::reset_items() {
     this->handle           = nullptr;
     this->additional_usage = {};
     this->format           = {};
@@ -43,7 +47,7 @@ constexpr void Swapchain::reset_items() {
     this->images.clear();
 }
 
-constexpr Swapchain::Swapchain(Swapchain&& swapchain) noexcept {
+constexpr Vulkan::Swapchain::Swapchain(Swapchain&& swapchain) noexcept {
     this->handle           = swapchain.handle;
     this->additional_usage = swapchain.additional_usage;
     this->format           = swapchain.format;
@@ -54,7 +58,7 @@ constexpr Swapchain::Swapchain(Swapchain&& swapchain) noexcept {
     swapchain.reset_items();
 }
 
-constexpr void Swapchain::operator = (Swapchain&& swapchain) noexcept {
+constexpr void Vulkan::Swapchain::operator = (Swapchain&& swapchain) noexcept {
     this->handle           = swapchain.handle;
     this->additional_usage = swapchain.additional_usage;
     this->format           = swapchain.format;
@@ -65,16 +69,16 @@ constexpr void Swapchain::operator = (Swapchain&& swapchain) noexcept {
     swapchain.reset_items();
 }
 
-Result Swapchain::create(Window& window, ::Image::Usage::Value additional_usage) {
-    if constexpr (!unsafe_check) if (window.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("SWAPCHAIN", "TO FUNCTION \"create\" PASSED TO INVALID WINDOW");
+Vulkan::Result Vulkan::Swapchain::create(Window& window, Vulkan::Image::Usage::Value additional_usage) {
+    if (window.is_invalid()) {
+        logger.warning("SWAPCHAIN : TO FUNCTION \"create\" PASSED TO INVALID WINDOW", "");
         return Error::InvalidWindow;
     }
 
     auto surface_info = window.surface.get_info(VK_FORMAT_R8G8B8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR, VK_PRESENT_MODE_FIFO_KHR);
 
-    if constexpr (!unsafe_check) if (surface_info.result.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("SWAPCHAIN", "IN FUNCTION \"create\" FAILED TO GET SURFACE INFO");
+    if (surface_info.result.is_invalid()) {
+        logger.warning("SWAPCHAIN : IN FUNCTION \"create\" FAILED TO GET SURFACE INFO", "");
         return surface_info.result;
     }
 
@@ -84,7 +88,7 @@ Result Swapchain::create(Window& window, ::Image::Usage::Value additional_usage)
 
     VkImageUsageFlags2CreateInfoKHR usage_info {
         .sType = VK_STRUCTURE_TYPE_IMAGE_USAGE_FLAGS_2_CREATE_INFO_KHR,
-        .usage = ::Image::Usage::ColorAttachment | additional_usage
+        .usage = Vulkan::Image::Usage::ColorAttachment | additional_usage
     };
 
     VkSwapchainCreateInfoKHR create_info {
@@ -105,19 +109,19 @@ Result Swapchain::create(Window& window, ::Image::Usage::Value additional_usage)
 
     Result result = vkCreateSwapchainKHR(this->get_device(), &create_info, nullptr, &this->handle);
 
-    if constexpr (!unsafe_check) if (result.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("SWAPCHAIN", "FAILED TO CREATE SWAPCHAIN [ ERROR: {} ]", result.get_name());
+    if (result.is_invalid()) {
+        logger.warning("SWAPCHAIN : FAILED TO CREATE SWAPCHAIN", "ERROR: {}", result.get_name());
         this->reset_items();
         return result;
     }
 
     result = this->get_images();
-    if constexpr (!unsafe_check) if (result.is_invalid()) return result;
+    if (result.is_invalid()) return result;
 
     return Error::Success;
 }
 
-Swapchain::~Swapchain() {
+Vulkan::Swapchain::~Swapchain() {
     if (this->is_valid()) {
         vkDestroySwapchainKHR(this->get_device(), this->handle, nullptr);
 
@@ -128,14 +132,14 @@ Swapchain::~Swapchain() {
     if (this->p_window != nullptr) this->p_window = nullptr;
 }
 
-Swapchain::Image Swapchain::get_image(Semaphore semaphore, u64 timeout) {
-    if constexpr (!unsafe_check) if (this->is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("SWAPCHAIN", "FUNCTION \"get_image\" WAS CALLED BY INVALID SWAPCHAIN");
+Vulkan::Swapchain::Image Vulkan::Swapchain::get_image(Semaphore semaphore, u64 timeout) {
+    if (this->is_invalid()) {
+        logger.warning("SWAPCHAIN : FUNCTION \"get_image\" WAS CALLED BY INVALID SWAPCHAIN", "");
         return { .result = Error::InvalidSwapchain };
     }
 
-    if constexpr (!unsafe_check) if (semaphore.is_invalid()) {
-        if constexpr (!unsafe_log) logger.warning("SWAPCHAIN", "TO FUNCTION \"get_image\" WAS PASSED INVALID SEMAPHORE");
+    if (semaphore.is_invalid()) {
+        logger.warning("SWAPCHAIN : TO FUNCTION \"get_image\" WAS PASSED INVALID SEMAPHORE", "");
         return { .result = Error::InvalidSemaphore };
     }
 
@@ -143,18 +147,18 @@ Swapchain::Image Swapchain::get_image(Semaphore semaphore, u64 timeout) {
     Result result = vkAcquireNextImageKHR(this->get_device(), this->handle, timeout, semaphore, nullptr, &image_index);
 
     if (result.is_invalid()) {
-        if constexpr (!unsafe_log) if (result != Error::OutOfDateKHR) logger.warning("SWAPHAIN", "IN FUNCTION \"get_image\" FAILED TO GET READY IMAGE [ ERROR: {} ]", result.get_name());
+        if (result != Error::OutOfDateKHR) logger.warning("SWAPHAIN : IN FUNCTION \"get_image\" FAILED TO GET READY IMAGE", "ERROR: {}", result.get_name());
         return { .result = result };
     }
 
     return { .result = Error::Success, .p_image = &this->images[image_index], .index = image_index };
 }
 
-Result Swapchain::get_images() {
+Vulkan::Result Vulkan::Swapchain::get_images() {
     auto images = GetElements::function<GetElements::Usage::WithCheck, VkImage>(vkGetSwapchainImagesKHR, this->get_device(), this->handle);
 
-    if constexpr (!unsafe_check) if (images.result.is_invalid()) {
-        if constexpr (!unsafe_log) logger.info("SWAPCHAIN", "IN FUNCTION \"get_images\" FAILED TO GET SWAPCHAIN IMAGES");
+    if (images.result.is_invalid()) {
+        logger.info("SWAPCHAIN : IN FUNCTION \"get_images\" FAILED TO GET SWAPCHAIN IMAGES", "");
         return images.result;
     }
 
@@ -171,7 +175,7 @@ Result Swapchain::get_images() {
             .baseArrayLayer = 0,
             .layerCount     = 1
         };
-        this->images[i].set_info(this->get_device(), this->p_window->get_extent(), 1, ::Image::Usage::ColorAttachment | this->additional_usage, this->format);
+        this->images[i].set_info(this->get_device(), this->p_window->get_extent(), 1, Vulkan::Image::Usage::ColorAttachment | this->additional_usage, this->format);
     }
 
     return Error::Success;

@@ -1,33 +1,35 @@
-struct ImageBase {
-    VkImage image = nullptr;
+namespace Vulkan {
+    struct ImageBase {
+        VkImage image = nullptr;
 
-    VkImageSubresourceRange subresource_range = {};
+        VkImageSubresourceRange subresource_range = {};
 
-    VkImageLayout         layout = VK_IMAGE_LAYOUT_UNDEFINED,              l_layout = VK_IMAGE_LAYOUT_UNDEFINED;
-    VkAccessFlags2        access = VK_ACCESS_2_NONE,                       l_access = VK_ACCESS_2_NONE;
-    VkPipelineStageFlags2 stage  = VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, l_stage = VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT;
+        VkImageLayout         layout = VK_IMAGE_LAYOUT_UNDEFINED,              l_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+        VkAccessFlags2        access = VK_ACCESS_2_NONE,                       l_access = VK_ACCESS_2_NONE;
+        VkPipelineStageFlags2 stage  = VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, l_stage = VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT;
 
-    constexpr ImageBase() {}
+        constexpr ImageBase() {}
 
-    constexpr ImageBase(ImageBase&&)        noexcept;
-    constexpr void operator = (ImageBase&&) noexcept;
+        constexpr ImageBase(ImageBase&&)        noexcept;
+        constexpr void operator = (ImageBase&&) noexcept;
 
-    constexpr void swap_items();
-    constexpr void reset_items();
-    constexpr void set_items(VkImageLayout, VkAccessFlags2, VkPipelineStageFlags2);
+        constexpr void swap_items();
+        constexpr void reset_items();
+        constexpr void set_items(VkImageLayout, VkAccessFlags2, VkPipelineStageFlags2);
 
-    Result cmd_copy(CommandBuffer, const ImageBase&, const std::vector<VkImageCopy>&);
-    Result cmd_clear(CommandBuffer, VkClearColorValue);
+        Result cmd_copy(CommandBuffer, const ImageBase&, const std::vector<VkImageCopy>&);
+        Result cmd_clear(CommandBuffer, VkClearColorValue);
 
-    constexpr bool is_valid()   const { return !this->is_invalid(); }
-    constexpr bool is_invalid() const { return this->image == nullptr; }
+        constexpr bool is_valid()   const { return !this->is_invalid(); }
+        constexpr bool is_invalid() const { return this->image == nullptr; }
+    };
 };
 
-constexpr ImageBase::ImageBase(ImageBase&& image) noexcept {
+constexpr Vulkan::ImageBase::ImageBase(ImageBase&& image) noexcept {
     this->operator = (std::move(image));
 }
 
-constexpr void ImageBase::operator = (ImageBase&& image) noexcept {
+constexpr void Vulkan::ImageBase::operator = (ImageBase&& image) noexcept {
     this->image             = image.image;
     this->subresource_range = image.subresource_range;
     this->layout            = image.layout;
@@ -47,7 +49,7 @@ constexpr void ImageBase::operator = (ImageBase&& image) noexcept {
     image.l_stage           = VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT;
 }
 
-constexpr void ImageBase::swap_items() {
+constexpr void Vulkan::ImageBase::swap_items() {
     VkImageLayout m_layout = this->layout;
     this->layout   = this->l_layout;
     this->l_layout = m_layout;
@@ -61,13 +63,13 @@ constexpr void ImageBase::swap_items() {
     this->l_stage = m_stage;
 }
 
-constexpr void ImageBase::reset_items() {
+constexpr void Vulkan::ImageBase::reset_items() {
     this->set_items(VK_IMAGE_LAYOUT_UNDEFINED, VK_ACCESS_2_NONE, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT);
 
     this->subresource_range = {};
 }
 
-constexpr void ImageBase::set_items(VkImageLayout layout, VkAccessFlags2 access, VkPipelineStageFlags2 stage) {
+constexpr void Vulkan::ImageBase::set_items(VkImageLayout layout, VkAccessFlags2 access, VkPipelineStageFlags2 stage) {
     this->swap_items();
 
     this->layout = layout;
@@ -75,7 +77,7 @@ constexpr void ImageBase::set_items(VkImageLayout layout, VkAccessFlags2 access,
     this->stage  = stage;
 }
 
-Result ImageBase::cmd_copy(CommandBuffer command_buffer, const ImageBase& image, const std::vector<VkImageCopy>& copy_regions) {
+Vulkan::Result Vulkan::ImageBase::cmd_copy(CommandBuffer command_buffer, const ImageBase& image, const std::vector<VkImageCopy>& copy_regions) {
     if (command_buffer.is_invalid()) {
         logger.warning("IMAGE-BASE : TO FUNCTION \"cmd_copy\" PASSED INVALID COMMAND BUFFER", "");
         return Error::InvalidCommandBuffer;
@@ -86,7 +88,7 @@ Result ImageBase::cmd_copy(CommandBuffer command_buffer, const ImageBase& image,
     return Error::Success;
 }
 
-Result ImageBase::cmd_clear(CommandBuffer command_buffer, VkClearColorValue clear_color) {
+Vulkan::Result Vulkan::ImageBase::cmd_clear(CommandBuffer command_buffer, VkClearColorValue clear_color) {
     if (command_buffer.is_invalid()) {
         logger.warning("IMAGE-BASE : TO FUNCTION \"cmd_copy\" PASSED INVALID COMMAND BUFFER", "");
         return Error::InvalidCommandBuffer;

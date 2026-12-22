@@ -1,3 +1,22 @@
+Vulkan::Result Vulkan::Queue::submit(const std::vector<VkSubmitInfo2>& submit_info) {
+    Result result = vkQueueSubmit2(this->handle, static_cast<u32>(submit_info.size()), submit_info.data(), nullptr);
+
+    if (result.is_invalid())
+        logger.warning("QUEUE : FAILED TO SUBMIT INFO", "ERROR: {}", result.get_name());
+
+    return result;
+}
+
+constexpr Vulkan::Device& Vulkan::Queue::get_device() {
+    return *this->p_device;
+}
+
+constexpr Vulkan::Instance& Vulkan::Queue::get_instance() {
+    return this->get_device().get_instance();
+}
+
+
+
 Vulkan::Result Vulkan::PhysicalDevice::Extensions::set_extensions(PhysicalDevice& physical_device) {
     auto [result, extensions] = GetElements::function<GetElements::Usage::WithCheck, VkExtensionProperties>(vkEnumerateDeviceExtensionProperties, physical_device, nullptr);
     if (result.is_invalid()) return result;
@@ -8,23 +27,16 @@ Vulkan::Result Vulkan::PhysicalDevice::Extensions::set_extensions(PhysicalDevice
 }
 
 Vulkan::Result Vulkan::PhysicalDevice::Extensions::add_extension(const Modification& extension) {
-    bool result = dynamic_cast<ModificationsObject*>(this)->add_modification("DEVICE-EXTENSION", extension);
+    if (this->p_compare_modifications == nullptr) {
+        logger.warning("PHYSICAL DEVICE EXTENSIONS : WASN'T SETTED TO DEVICE", "");
+        return Error::InvalidPhysicalDevice;
+    }
+
+    bool result = dynamic_cast<ModificationsObject*>(this)->add_modification("PHYSICAL DEVICE EXTENSION", extension);
     return result ? Error::Success : Error::ExtensionNotPresent;
 }
 
-
-
-Vulkan::Result Vulkan::Queue::submit(const std::vector<VkSubmitInfo2>& submit_info) {
-    Result result = vkQueueSubmit2(this->handle, static_cast<u32>(submit_info.size()), submit_info.data(), nullptr);
-
-    if (result.is_invalid())
-        logger.warning("QUEUE : FAILED TO SUBMIT INFO", "ERROR: {}", result.get_name());
-
-    return result;
-}
-
-
-Vulkan::Result Vulkan::PhysicalDevice::select(Instance& instance) {
+Vulkan::Result Vulkan::PhysicalDevice::get(Instance& instance) {
     auto [result, physical_devices] = GetElements::function<GetElements::Usage::WithCheck, VkPhysicalDevice>(vkEnumeratePhysicalDevices, instance);
 
     if (result.is_invalid()) {
@@ -65,14 +77,59 @@ VkPhysicalDeviceProperties Vulkan::PhysicalDevice::get_properties() {
 
 
 
-constexpr Vulkan::Device& Vulkan::Queue::get_device() {
-    return *this->p_device;
+#define Device_LoadProcAddr(function, full_function_name) \
+    if constexpr (std::is_same_v<Function, decltype(function)>) {\
+        function = reinterpret_cast<decltype(function)>(vkGetDeviceProcAddr(this->handle, #full_function_name));\
+        if (function == nullptr) {\
+            has_error = true;\
+            function_name = #function;\
+        }\
+    }\
+
+template<typename Function>
+Vulkan::Result Vulkan::Device::load(Function&&) {
+    bool             has_error     = false;
+    std::string_view function_name = "";
+
+    has_error     = true;
+    function_name = "INVALID FUNCTION NAME";
+
+    if (has_error) {
+        logger.warning("DEVICE : FAILED TO LOAD FUNCTION", "NAME: {}", function_name);
+        return Error::InvalidParameter;
+
+    } else return Error::Success;
 }
 
+#undef Device_LoadProcAddr
 
+template<typename _Feature>
+void Vulkan::Device::Features::add_feature(_Feature feature) {
+    if (this->p_first_feature == nullptr) {
+        this->p_last_feature = reinterpret_cast<Feature*>(::operator new(sizeof(_Feature)));
+        std::memcpy(this->p_last_feature, &feature, sizeof(_Feature));
 
-Vulkan::Device::Device() {
+        this->p_first_feature = this->p_last_feature;
 
+    } else {
+        this->p_last_feature->p_next_feature = reinterpret_cast<Feature*>(::operator new(sizeof(_Feature)));
+        this->p_last_feature = this->p_last_feature->p_next_feature;
+        std::memcpy(this->p_last_feature, &feature, sizeof(_Feature));
+    }
+}
+
+Vulkan::Device::Features::~Features() {
+    Feature* feature = this->p_first_feature;
+
+    while (feature != nullptr) {
+        logger.info("", "");
+        Feature* last_feature = feature;
+        feature = feature->p_next_feature;
+        ::operator delete(last_feature);
+    }
+
+    this->p_first_feature = nullptr;
+    this->p_last_feature  = nullptr;
 }
 
 constexpr void Vulkan::Device::reset_items() {
@@ -146,43 +203,9 @@ Vulkan::Result Vulkan::Device::create(Instance& instance) {
     extensions.reserve(this->extensions.modifications.size());
     for (auto extension : this->extensions.modifications) extensions.push_back(extension.data());
 
-    VkPhysicalDeviceVulkan12Features vulkan_1_2_features {
-        .sType                             = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
-        .storageBuffer8BitAccess           = true,
-        .uniformAndStorageBuffer8BitAccess = true,
-        .shaderInt8                        = true,
-        .bufferDeviceAddress               = true
-    };
-
-    VkPhysicalDeviceSynchronization2Features synchronization_feature {
-        .sType            = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES,
-        .pNext            = &vulkan_1_2_features,
-        .synchronization2 = true
-    };
-
-    VkPhysicalDeviceShaderObjectFeaturesEXT shader_object_feature {
-        .sType        = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_OBJECT_FEATURES_EXT,
-        .pNext        = &synchronization_feature,
-        .shaderObject = true
-    };
-
-    VkPhysicalDeviceDescriptorHeapFeaturesEXT descriptor_heap_feature {
-        .sType          = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_HEAP_FEATURES_EXT,
-        .pNext          = &shader_object_feature,
-        .descriptorHeap = true
-    };
-
-    VkPhysicalDeviceFeatures2 features {
-        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
-        .pNext = &descriptor_heap_feature,
-        .features = {
-            .shaderFloat64 = true,
-        }
-    };
-
     VkDeviceCreateInfo create_info {
         .sType                   = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
-        .pNext                   = &features,
+        // .pNext                   = this->features.p_first_feature,
         .queueCreateInfoCount    = static_cast<u32>(device_queues_info.size()),
         .pQueueCreateInfos       = device_queues_info.data(),
         .enabledExtensionCount   = static_cast<u32>(extensions.size()),

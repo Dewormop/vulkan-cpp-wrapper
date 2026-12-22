@@ -1,44 +1,49 @@
-struct Buffer {
-    struct Usage {
-        using Value = VkBufferUsageFlags2;
-        enum : Value {
-            Uniform             = VK_BUFFER_USAGE_2_UNIFORM_BUFFER_BIT,
-            Storage             = VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT,
-            ShaderDeviceAddress = VK_BUFFER_USAGE_2_SHADER_DEVICE_ADDRESS_BIT,
-            DescriptorHeap      = VK_BUFFER_USAGE_2_DESCRIPTOR_HEAP_BIT_EXT,
-            TransferSrc         = VK_BUFFER_USAGE_2_TRANSFER_SRC_BIT,
-            TransferDst         = VK_BUFFER_USAGE_2_TRANSFER_DST_BIT,
-            Indirect            = VK_BUFFER_USAGE_2_INDIRECT_BUFFER_BIT
+namespace Vulkan {
+    struct Buffer {
+        struct Usage {
+            using Value = VkBufferUsageFlags2;
+            enum : Value {
+                Uniform             = VK_BUFFER_USAGE_2_UNIFORM_BUFFER_BIT,
+                Storage             = VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT,
+                ShaderDeviceAddress = VK_BUFFER_USAGE_2_SHADER_DEVICE_ADDRESS_BIT,
+                DescriptorHeap      = VK_BUFFER_USAGE_2_DESCRIPTOR_HEAP_BIT_EXT,
+                TransferSrc         = VK_BUFFER_USAGE_2_TRANSFER_SRC_BIT,
+                TransferDst         = VK_BUFFER_USAGE_2_TRANSFER_DST_BIT,
+                Indirect            = VK_BUFFER_USAGE_2_INDIRECT_BUFFER_BIT
+            };
         };
+
+        VkBuffer                buffer           = nullptr;
+        VkDeviceAddressRangeEXT address_range    = {};
+        VmaAllocation           allocation       = nullptr;
+        Device*                 p_device         = nullptr;
+        void*                   p_data           = nullptr;
+
+        Usage::Value            usage;
+
+        Result create(Device& device, VkDeviceSize size, Usage::Value usage);
+
+        constexpr Buffer() {}
+        ~Buffer();
+
+        constexpr Buffer(Buffer&&)           noexcept;
+        constexpr void operator = (Buffer&&) noexcept;
+
+        constexpr const void* get_data() const { return this->p_data; }
+        constexpr void*       get_data()       { return this->p_data; }
+        constexpr u64         get_size()       { return this->address_range.size; }
+
+        constexpr bool is_valid()   const { return !this->is_invalid(); }
+        constexpr bool is_invalid() const { return this->buffer == nullptr || this->allocation == nullptr; }
+
+        constexpr Device&   get_device()   { return *this->p_device;                   }
+        constexpr Instance& get_instance() { return this->get_device().get_instance(); }
+
+        constexpr void reset_items();
     };
-
-    VkBuffer                buffer           = nullptr;
-    VkDeviceAddressRangeEXT address_range    = {};
-    VmaAllocation           allocation       = nullptr;
-    Device*                 p_device         = nullptr;
-    void*                   p_data           = nullptr;
-
-    Usage::Value            usage;
-
-    Result create(Device& device, VkDeviceSize size, Usage::Value usage);
-
-    constexpr Buffer() {}
-    ~Buffer();
-
-    constexpr Buffer(Buffer&&)           noexcept;
-    constexpr void operator = (Buffer&&) noexcept;
-
-    constexpr const void* get_data() const { return this->p_data; }
-    constexpr void*       get_data()       { return this->p_data; }
-    constexpr u64         get_size()       { return this->address_range.size; }
-
-    constexpr bool is_valid()   const { return !this->is_invalid(); }
-    constexpr bool is_invalid() const { return this->buffer == nullptr || this->allocation == nullptr; }
-
-    constexpr void reset_items();
 };
 
-constexpr void Buffer::reset_items() {
+constexpr void Vulkan::Buffer::reset_items() {
     this->buffer        = nullptr;
     this->address_range = {};
     this->allocation    = nullptr;
@@ -47,7 +52,7 @@ constexpr void Buffer::reset_items() {
     this->usage         = 0;
 }
 
-Buffer::~Buffer() {
+Vulkan::Buffer::~Buffer() {
     if (this->is_valid()) {
         vmaUnmapMemory(this->p_device->allocator, this->allocation);
         vmaDestroyBuffer(this->p_device->allocator, this->buffer, this->allocation);
@@ -57,11 +62,11 @@ Buffer::~Buffer() {
     } else logger.warning("BUFFER : NON-VALID OBJECT CALLED DESTRUCTOR", "");
 }
 
-constexpr Buffer::Buffer(Buffer&& buffer) noexcept {
+constexpr Vulkan::Buffer::Buffer(Buffer&& buffer) noexcept {
     this->operator = (std::move(buffer));
 }
 
-constexpr void Buffer::operator = (Buffer&& buffer) noexcept {
+constexpr void Vulkan::Buffer::operator = (Buffer&& buffer) noexcept {
     this->buffer        = buffer.buffer;
     this->address_range = buffer.address_range;
     this->allocation    = buffer.allocation;
@@ -72,7 +77,7 @@ constexpr void Buffer::operator = (Buffer&& buffer) noexcept {
     buffer.reset_items();
 }
 
-Result Buffer::create(Device& device, VkDeviceSize size, Usage::Value usage) {
+Vulkan::Result Vulkan::Buffer::create(Device& device, VkDeviceSize size, Usage::Value usage) {
     if (device.is_invalid()) {
         logger.warning("BUFFER : TO FUNCTION \"create\" PASSED INVALID DEVICE", "");
         return Error::InvalidDevice;

@@ -1,58 +1,61 @@
-struct Shader {
-    struct Stage {
-        using Value = VkShaderStageFlags;
+namespace Vulkan {
+    struct Shader {
+        struct Stage {
+            using Value = VkShaderStageFlags;
 
-        enum Type : Value {
-            VertexBit                 = VK_SHADER_STAGE_VERTEX_BIT,
-            TessellationControlBit    = VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT,
-            TessellationEvaluationBit = VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT,
-            GeometryBit               = VK_SHADER_STAGE_GEOMETRY_BIT,
-            FragmentBit               = VK_SHADER_STAGE_FRAGMENT_BIT,
-            ComputeBit                = VK_SHADER_STAGE_COMPUTE_BIT,
-            AllGraphics               = VK_SHADER_STAGE_ALL_GRAPHICS,
-            All                       = VK_SHADER_STAGE_ALL,
-            RaygenBitKhr              = VK_SHADER_STAGE_RAYGEN_BIT_KHR,
-            AnyHitBitKhr              = VK_SHADER_STAGE_ANY_HIT_BIT_KHR,
-            ClosestHitBitKhr          = VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR,
-            MissBitKhr                = VK_SHADER_STAGE_MISS_BIT_KHR,
-            IntersectionBitKhr        = VK_SHADER_STAGE_INTERSECTION_BIT_KHR,
-            CallableBitKhr            = VK_SHADER_STAGE_CALLABLE_BIT_KHR,
-            TaskBitExt                = VK_SHADER_STAGE_TASK_BIT_EXT,
-            MeshBitExt                = VK_SHADER_STAGE_MESH_BIT_EXT,
+            enum Type : Value {
+                VertexBit                 = VK_SHADER_STAGE_VERTEX_BIT,
+                TessellationControlBit    = VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT,
+                TessellationEvaluationBit = VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT,
+                GeometryBit               = VK_SHADER_STAGE_GEOMETRY_BIT,
+                FragmentBit               = VK_SHADER_STAGE_FRAGMENT_BIT,
+                ComputeBit                = VK_SHADER_STAGE_COMPUTE_BIT,
+                AllGraphics               = VK_SHADER_STAGE_ALL_GRAPHICS,
+                All                       = VK_SHADER_STAGE_ALL,
+                RaygenBitKhr              = VK_SHADER_STAGE_RAYGEN_BIT_KHR,
+                AnyHitBitKhr              = VK_SHADER_STAGE_ANY_HIT_BIT_KHR,
+                ClosestHitBitKhr          = VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR,
+                MissBitKhr                = VK_SHADER_STAGE_MISS_BIT_KHR,
+                IntersectionBitKhr        = VK_SHADER_STAGE_INTERSECTION_BIT_KHR,
+                CallableBitKhr            = VK_SHADER_STAGE_CALLABLE_BIT_KHR,
+                TaskBitExt                = VK_SHADER_STAGE_TASK_BIT_EXT,
+                MeshBitExt                = VK_SHADER_STAGE_MESH_BIT_EXT,
+            };
         };
+
+        VkShaderEXT           handle   = nullptr;
+        Device*               p_device = nullptr;
+        VkShaderStageFlagBits stage    = VK_SHADER_STAGE_FLAG_BITS_MAX_ENUM;
+
+        Result create(Descriptor::Heap&, std::string_view main_name, std::string_view shader_path, Stage::Type stage, Stage::Value next_stage = 0);
+
+        constexpr Shader() {}
+        ~Shader();
+
+        constexpr Shader(Shader&&)           noexcept;
+        constexpr void operator = (Shader&&) noexcept;
+
+        constexpr bool is_valid()   const { return !this->is_invalid(); }
+        constexpr bool is_invalid() const { return this->handle == nullptr || this->p_device == nullptr; }
+
+        constexpr Device&   get_device()   { return *this->p_device; }
+        constexpr Instance& get_instance() { return this->get_device().get_instance(); }
+
+        constexpr void reset_items();
     };
-
-    VkShaderEXT           handle   = nullptr;
-    Device*               p_device = nullptr;
-    VkShaderStageFlagBits stage    = VK_SHADER_STAGE_FLAG_BITS_MAX_ENUM;
-
-    Result create(DescriptorHeap&, std::string_view main_name, std::string_view shader_path, Stage::Type stage, Stage::Value next_stage = 0);
-
-    constexpr Shader() {}
-    ~Shader();
-
-    constexpr Shader(Shader&&)           noexcept;
-    constexpr void operator = (Shader&&) noexcept;
-
-    constexpr bool is_valid()   const { return !this->is_invalid(); }
-    constexpr bool is_invalid() const { return this->handle == nullptr || this->p_device == nullptr; }
-
-    constexpr Device& get_device() { return *this->p_device; }
-
-    constexpr void reset_items();
 };
 
-constexpr void Shader::reset_items() {
+constexpr void Vulkan::Shader::reset_items() {
     this->handle   = nullptr;
     this->p_device = nullptr;
     this->stage    = VK_SHADER_STAGE_FLAG_BITS_MAX_ENUM;
 }
 
-constexpr Shader::Shader(Shader&& shader) noexcept {
+constexpr Vulkan::Shader::Shader(Shader&& shader) noexcept {
     this->operator = (std::move(shader));
 }
 
-constexpr void Shader::operator = (Shader&& shader) noexcept {
+constexpr void Vulkan::Shader::operator = (Shader&& shader) noexcept {
     this->handle   = shader.handle;
     this->p_device = shader.p_device;
     this->stage    = shader.stage;
@@ -60,19 +63,26 @@ constexpr void Shader::operator = (Shader&& shader) noexcept {
     shader.reset_items();
 }
 
-Shader::~Shader() {
+Vulkan::Shader::~Shader() {
     if (this->is_valid()) {
-        this->get_device().get_instance().vkDestroyShaderEXT(this->get_device(), this->handle, nullptr);
+        if (this->get_instance().destroy_shader == nullptr) logger.warning("SHADER : FUNCTION \"destroy_shader\" WASN'T LOADED", "");
+
+        this->get_instance().destroy_shader(this->get_device(), this->handle, nullptr);
 
         this->reset_items();
 
     } else logger.warning("SHADER : NON-VALID OBJECT CALLED DESTRUCTOR", "");
 }
 
-Result Shader::create(DescriptorHeap& descriptor, std::string_view main_name, std::string_view shader_path, Stage::Type stage, Stage::Value next_stage) {    
+Vulkan::Result Vulkan::Shader::create(Descriptor::Heap& descriptor, std::string_view main_name, std::string_view shader_path, Stage::Type stage, Stage::Value next_stage) {    
     if (descriptor.is_invalid()) {
         logger.warning("SHADER : TO FUNCTION \"create\" PASSED INVALID DESCRIPTOR HEAP", "");
         return Error::InvalidDescriptorHeap;
+    }
+
+    if (this->get_instance().create_shaders == nullptr) {
+        logger.warning("SHADER : FUNCTION \"create_shaders\" WASN'T LOADED", "");
+        return Error::UnloadedFunction;
     }
 
     std::ifstream file_object(shader_path.data(), std::ios::ate | std::ios::binary);
@@ -128,7 +138,7 @@ Result Shader::create(DescriptorHeap& descriptor, std::string_view main_name, st
         .pName     = main_name.data()
     };
 
-    Result result = this->get_device().p_instance->vkCreateShadersEXT(this->get_device(), 1, &create_info, nullptr, &this->handle);
+    Result result = this->get_instance().create_shaders(this->get_device(), 1, &create_info, nullptr, &this->handle);
 
     if (result.is_invalid()) {
         logger.warning("SHADER : FAILED TO CREATE", "ERROR: {}", result.get_name());

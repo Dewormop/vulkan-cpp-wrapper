@@ -1,4 +1,4 @@
-struct DescriptorHeap {
+struct Vulkan::Descriptor::Heap {
     struct Resource {
         VkSpirvResourceTypeFlagsEXT spirv_type;
         u32                         elements_count;
@@ -15,11 +15,11 @@ struct DescriptorHeap {
 
     Result create(Device&);
 
-    constexpr DescriptorHeap() {}
-    ~DescriptorHeap();
+    Heap() {}
+    ~Heap();
 
-    constexpr DescriptorHeap(DescriptorHeap&&)   noexcept;
-    constexpr void operator = (DescriptorHeap&&) noexcept;
+    constexpr Heap(Heap&&)             noexcept;
+    constexpr void operator = (Heap&&) noexcept;
 
     constexpr void add_resource(const std::vector<Buffer>& buffers);
     constexpr void add_resource(const Buffer& buffer);
@@ -29,28 +29,29 @@ struct DescriptorHeap {
     constexpr bool is_valid()   const { return this->heap_buffer.is_valid();   }
     constexpr bool is_invalid() const { return this->heap_buffer.is_invalid(); }
 
-    constexpr Device& get_device() { return *this->heap_buffer.p_device; }
+    constexpr Device&    get_device()  { return this->heap_buffer.get_device(); }
+    constexpr Instance& get_instance() { return this->heap_buffer.get_instance(); }
 
     constexpr void reset_items();
 
     inline Result cmd_bind(CommandBuffer);
 };
 
-constexpr void DescriptorHeap::reset_items() {
+constexpr void Vulkan::Descriptor::Heap::reset_items() {
     this->reserved_range  = 0;
     this->align_offset    = 0;
     this->descriptor_size = 0;
 }
 
-DescriptorHeap::~DescriptorHeap() {
+Vulkan::Descriptor::Heap::~Heap() {
     this->reset_items();
 }
 
-constexpr DescriptorHeap::DescriptorHeap(DescriptorHeap&& descriptor) noexcept {
+constexpr Vulkan::Descriptor::Heap::Heap(Heap&& descriptor) noexcept {
     this->operator = (std::move(descriptor));
 }
 
-constexpr void DescriptorHeap::operator = (DescriptorHeap&& descriptor) noexcept {
+constexpr void Vulkan::Descriptor::Heap::operator = (Heap&& descriptor) noexcept {
     this->resources_info            = std::move(descriptor.resources_info);
     this->resources_additional_info = std::move(descriptor.resources_additional_info);
     this->heap_buffer               = std::move(descriptor.heap_buffer);
@@ -61,7 +62,7 @@ constexpr void DescriptorHeap::operator = (DescriptorHeap&& descriptor) noexcept
     descriptor.reset_items();
 }
 
-constexpr void DescriptorHeap::add_resource(const std::vector<Buffer>& buffers) {
+constexpr void Vulkan::Descriptor::Heap::add_resource(const std::vector<Buffer>& buffers) {
     VkDescriptorType            resource_type       = {};
     VkSpirvResourceTypeFlagsEXT resource_spirv_type = {};
 
@@ -90,7 +91,7 @@ constexpr void DescriptorHeap::add_resource(const std::vector<Buffer>& buffers) 
     });
 }
 
-constexpr void DescriptorHeap::add_resource(const Buffer& buffer) {
+constexpr void Vulkan::Descriptor::Heap::add_resource(const Buffer& buffer) {
     VkDescriptorType            resource_type       = {};
     VkSpirvResourceTypeFlagsEXT resource_spirv_type = {};
 
@@ -117,7 +118,7 @@ constexpr void DescriptorHeap::add_resource(const Buffer& buffer) {
     });
 }
 
-constexpr void DescriptorHeap::add_resource(std::vector<Image>& images, Image::Layout layout) {
+constexpr void Vulkan::Descriptor::Heap::add_resource(std::vector<Image>& images, Image::Layout layout) {
     VkDescriptorType            resource_type       = {};
     VkSpirvResourceTypeFlagsEXT resource_spirv_type = {};
 
@@ -148,7 +149,7 @@ constexpr void DescriptorHeap::add_resource(std::vector<Image>& images, Image::L
     });
 }
 
-constexpr void DescriptorHeap::add_resource(Image& image, Image::Layout layout) {
+constexpr void Vulkan::Descriptor::Heap::add_resource(Image& image, Image::Layout layout) {
     VkDescriptorType            resource_type       = {};
     VkSpirvResourceTypeFlagsEXT resource_spirv_type = {};
 
@@ -177,18 +178,23 @@ constexpr void DescriptorHeap::add_resource(Image& image, Image::Layout layout) 
     });
 }
 
-Result DescriptorHeap::create(Device& device) {
+Vulkan::Result Vulkan::Descriptor::Heap::create(Device& device) {
     if (device.is_invalid()) {
         logger.warning("DESCRIPTOR-HEAP : TO FUNCTION \"create\" PASSED INVALID DEVICE", "");
         return Error::InvalidDevice;
     }
 
-    this->reserved_range  = device.physical_device.descriptor_heap_properties.minResourceHeapReservedRange;
+    if (this->get_instance().write_resource_descriptors == nullptr) {
+        logger.warning("DESCRIPTOR-HEAP : FUNCTION \"write_resource_descriptors\" WASN'T LOADED", "");
+        return Error::UnloadedFunction;
+    }
+
+    this->reserved_range  = device.get_physical_device().descriptor_heap_properties.minResourceHeapReservedRange;
     this->descriptor_size = 32;
 
     std::vector<VkHostAddressRangeEXT> resource_descriptors(this->resources_info.size(), VkHostAddressRangeEXT { .size = this->descriptor_size });
 
-    Result result = this->heap_buffer.create(device, this->reserved_range + device.physical_device.descriptor_heap_properties.resourceHeapAlignment + this->descriptor_size * resource_descriptors.size(), Buffer::Usage::DescriptorHeap | Buffer::Usage::ShaderDeviceAddress);
+    Result result = this->heap_buffer.create(device, this->reserved_range + device.get_physical_device().descriptor_heap_properties.resourceHeapAlignment + this->descriptor_size * resource_descriptors.size(), Buffer::Usage::DescriptorHeap | Buffer::Usage::ShaderDeviceAddress);
 
     if (result.is_invalid()) {
         logger.warning("DESCRIPTOR-HEAP : FAILED TO CREATE", "ERROR: {}", result.get_name());
@@ -196,7 +202,7 @@ Result DescriptorHeap::create(Device& device) {
         return result;
     }
 
-    this->align_offset = this->heap_buffer.address_range.address % device.physical_device.descriptor_heap_properties.resourceHeapAlignment;
+    this->align_offset = this->heap_buffer.address_range.address % device.get_physical_device().descriptor_heap_properties.resourceHeapAlignment;
 
     this->heap_buffer.address_range.address += this->align_offset;
     this->heap_buffer.address_range.size    -= this->align_offset;
@@ -204,20 +210,25 @@ Result DescriptorHeap::create(Device& device) {
     for (u64 i = 0; i < this->resources_info.size(); ++i)
         resource_descriptors[i].address = reinterpret_cast<std::byte*>(this->heap_buffer.get_data()) + (this->align_offset + this->reserved_range + this->descriptor_size * i);
 
-    result = device.get_instance().vkWriteResourceDescriptorsEXT(device, static_cast<u32>(this->resources_info.size()), this->resources_info.data(), resource_descriptors.data());
+    result = this->get_instance().write_resource_descriptors(device, static_cast<u32>(this->resources_info.size()), this->resources_info.data(), resource_descriptors.data());
 
     if (result.is_invalid()) {
         logger.warning("DESCRIPTOR-HEAP : IN FUNCTION \"create\" FAILED TO GET RESOURCE DESCRIPTORS", "ERROR: {}", result.get_name());
-        this->reset_items();
+        this->~Heap();
     }
 
     return result;
 }
 
-Result DescriptorHeap::cmd_bind(CommandBuffer command_buffer) {
+Vulkan::Result Vulkan::Descriptor::Heap::cmd_bind(CommandBuffer command_buffer) {
     if (command_buffer.is_invalid()) {
         logger.warning("DESCRIPTOR-HEAP : TO FUNCTION \"cmd_bind\" PASSED INVALID COMMAND BUFFER", "");
         return Error::InvalidCommandBuffer;
+    }
+
+    if (this->get_instance().cmd_bind_resource_heap == nullptr) {
+        logger.warning("DESCRIPTOR-HEAP : FUNCTION \"cmd_bind_resource_heap\" WASN'T LOADED", "");
+        return Error::UnloadedFunction;
     }
 
     VkBindHeapInfoEXT heap_info {
@@ -227,7 +238,7 @@ Result DescriptorHeap::cmd_bind(CommandBuffer command_buffer) {
         .reservedRangeSize   = this->reserved_range
     };
 
-    this->get_device().get_instance().vkCmdBindResourceHeapEXT(command_buffer, &heap_info);
+    this->get_instance().cmd_bind_resource_heap(command_buffer, &heap_info);
 
     return Error::Success;
 }

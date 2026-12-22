@@ -1,3 +1,37 @@
+#define Instance_LoadProcAddr(function, full_function_name) \
+    if constexpr (std::is_same_v<Function, decltype(function)>) {\
+        function = reinterpret_cast<decltype(function)>(vkGetInstanceProcAddr(this->handle, #full_function_name));\
+        if (function == nullptr) {\
+            has_error = true;\
+            function_name = #function;\
+        }\
+    }\
+
+template<typename Function>
+Vulkan::Result Vulkan::Instance::load(Function&&) {
+    bool             has_error     = false;
+    std::string_view function_name = "";
+
+         Instance_LoadProcAddr(get_descriptor_size,        vkGetPhysicalDeviceDescriptorSizeEXT)
+    else Instance_LoadProcAddr(write_resource_descriptors, vkWriteResourceDescriptorsEXT)
+    else Instance_LoadProcAddr(create_shaders,             vkCreateShadersEXT)
+    else Instance_LoadProcAddr(destroy_shader,             vkDestroyShaderEXT)
+    else Instance_LoadProcAddr(cmd_bind_shaders,           vkCmdBindShadersEXT)
+    else Instance_LoadProcAddr(cmd_bind_resource_heap,     vkCmdBindResourceHeapEXT)
+    else {
+        has_error     = true;
+        function_name = "INVALID FUNCTION NAME";
+    }
+
+    if (has_error) {
+        logger.warning("INSTANCE : FAILED TO LOAD FUNCTION", "NAME: {}", function_name);
+        return Error::InvalidParameter;
+
+    } else return Error::Success;
+}
+
+#undef Instance_LoadProcAddr
+
 Vulkan::Result Vulkan::Instance::Extensions::set_extensions() {
     auto [result, extensions] = GetElements::function<GetElements::Usage::WithCheck, VkExtensionProperties>(vkEnumerateInstanceExtensionProperties, nullptr);
     if (result.is_invalid()) return result;
@@ -8,7 +42,7 @@ Vulkan::Result Vulkan::Instance::Extensions::set_extensions() {
 }
 
 Vulkan::Result Vulkan::Instance::Extensions::add_extension(const Modification& extension) {
-    bool result = dynamic_cast<ModificationsObject*>(this)->add_modification("INSTANCE-EXTENSION", extension);
+    bool result = dynamic_cast<ModificationsObject*>(this)->add_modification("INSTANCE EXTENSION", extension);
     return result ? Error::Success : Error::ExtensionNotPresent;
 }
 
@@ -47,10 +81,9 @@ Vulkan::Result Vulkan::Instance::create() {
     layers.reserve(this->layers.modifications.size());
 
     std::vector<const char*> extensions;
-    extensions.reserve(this->extensions.modifications.size());
 
-    for (auto extension : this->extensions.modifications) extensions.push_back(extension.data());
-    for (auto layer     : this->extensions.modifications) layers.push_back(layer.data());
+    for (auto& extension : this->extensions.modifications) extensions.push_back(extension.c_str());
+    for (auto& layer     : this->layers.modifications)     layers.push_back(layer.c_str());
 
     VkInstanceCreateInfo create_info {
         .sType                   = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
@@ -67,7 +100,7 @@ Vulkan::Result Vulkan::Instance::create() {
     this->layers.reset();
 
     if (result.is_invalid()) {
-        logger.warning("INSTANCE : FAILED TO CREATE", "ERROR: {}", "", result.get_name());
+        logger.warning("INSTANCE : FAILED TO CREATE", "ERROR: {}", result.get_name());
         return result;
     }
 

@@ -10,6 +10,8 @@
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/matrix_clip_space.hpp>
 
+#include <glfw3.h>
+
 #include "surface.hpp"
 #include "glfw_library.hpp"
 #include "window.hpp"

@@ -1,29 +1,81 @@
-class Fence {
-    template<u32 count>
-    friend struct Fences;
+namespace Vulkan {
+    class Fence {
+        template<Vulkan::u32 count>
+        friend struct Fences;
 
-    VkFence* p_fence  = nullptr;
-    Device*  p_device = nullptr;
-    public:
-    constexpr Fence(VkFence&, Device&);
+        VkFence* p_fence  = nullptr;
+        Device*  p_device = nullptr;
+        public:
+        constexpr Fence(VkFence&, Device&);
 
-    inline Result is_signaled();
+        inline Result is_signaled();
 
-    constexpr VkFence* get_data() { return this->p_fence; }
-    constexpr operator VkFence()  { return *this->p_fence; }
+        constexpr VkFence* get_data() { return this->p_fence; }
+        constexpr operator VkFence()  { return *this->p_fence; }
 
-    constexpr bool is_valid()   const { return !this->is_invalid(); }
-    constexpr bool is_invalid() const { return this->p_fence == nullptr || this->p_device == nullptr; }
+        constexpr bool is_valid()   const { return !this->is_invalid(); }
+        constexpr bool is_invalid() const { return this->p_fence == nullptr || this->p_device == nullptr; }
 
-    constexpr Device& get_device() { return *this->p_device; }
+        constexpr Device& get_device() { return *this->p_device; }
+    };
+
+    template<Vulkan::u32 count>
+    class Fences {
+        std::array<VkFence, count> fences {};
+        Device*                    p_device = nullptr;
+        public:
+        Result create(Device&);
+
+        constexpr Fences() {}
+        ~Fences();
+
+        constexpr Fences(Fences&&)           noexcept;
+        constexpr void operator = (Fences&&) noexcept;
+
+        constexpr Fence operator [] (u32 index);
+
+        constexpr bool is_valid()   const { return !this->is_invalid(); }
+        constexpr bool is_invalid() const { return this->p_device == nullptr; }
+
+        constexpr Device&   get_device()   { return *this->p_device; }
+        constexpr Instance& get_instance() { return this->get_device().get_instance(); }
+
+        constexpr void reset_items();
+    };
+
+    template<>
+    class Fences<0> {
+        std::vector<VkFence> fences;
+        Device*              p_device = nullptr;
+        public:
+        Result create(Device&, u32 count);
+
+        constexpr Fences() {}
+        ~Fences();
+
+        constexpr Fences(Fences&&)           noexcept;
+        constexpr void operator = (Fences&&) noexcept;
+
+        constexpr Fence operator [] (u32 index);
+
+        constexpr bool is_valid()   const { return !this->is_invalid(); }
+        constexpr bool is_invalid() const { return this->p_device == nullptr; }
+
+        constexpr Device&   get_device()   { return *this->p_device; }
+        constexpr Instance& get_instance() { return this->get_device().get_instance(); }
+
+        constexpr void reset_items();
+    };
 };
 
-constexpr Fence::Fence(VkFence& fence, Device& device) {
+
+
+constexpr Vulkan::Fence::Fence(VkFence& fence, Device& device) {
     this->p_fence  = &fence;
     this->p_device = &device;
 }
 
-inline Result Fence::is_signaled() {
+inline Vulkan::Result Vulkan::Fence::is_signaled() {
     if (this->is_invalid()) {
         logger.warning("FENCE : FUNCTION \"is_signaled\" WAS CALLED BY INVALID FENCE", "");
         return Error::InvalidFence;
@@ -45,7 +97,7 @@ inline Result Fence::is_signaled() {
     return result;
 }
 
-Result Queue::submit(const std::vector<VkSubmitInfo2>& submit_info, Fence fence) {
+Vulkan::Result Vulkan::Queue::submit(const std::vector<VkSubmitInfo2>& submit_info, Fence fence) {
     if (fence.is_invalid()) {
         logger.warning("QUEUE : TO FUNCTION \"submit\" WAS PASSED INVALID FENCE", "");
         return Error::InvalidFence;
@@ -61,37 +113,16 @@ Result Queue::submit(const std::vector<VkSubmitInfo2>& submit_info, Fence fence)
     return Error::Success;
 }
 
-template<u32 count>
-class Fences {
-    std::array<VkFence, count> fences {};
-    Device*                    p_device = nullptr;
-    public:
-    Result create(Device&);
 
-    constexpr Fences() {}
-    ~Fences();
 
-    constexpr Fences(Fences&&)           noexcept;
-    constexpr void operator = (Fences&&) noexcept;
-
-    constexpr Fence operator [] (u32 index);
-
-    constexpr bool is_valid()   const { return !this->is_invalid(); }
-    constexpr bool is_invalid() const { return this->p_device == nullptr; }
-
-    constexpr Device& get_device() { return *this->p_device; }
-
-    constexpr void reset_items();
-};
-
-template<u32 count>
-constexpr void Fences<count>::reset_items() {
+template<Vulkan::u32 count>
+constexpr void Vulkan::Fences<count>::reset_items() {
     this->fences.fill({});
     this->p_device = nullptr;
 }
 
-template<u32 count>
-Fences<count>::~Fences() {
+template<Vulkan::u32 count>
+Vulkan::Fences<count>::~Fences() {
     if (this->is_valid()) {
         for (auto& fence : this->fences) if (fence != nullptr) vkDestroyFence(this->get_device(), fence, nullptr);
 
@@ -100,21 +131,21 @@ Fences<count>::~Fences() {
     } else logger.warning("FENCES-ARRAY : NON-VALID OBJECT CALLED DESTRUCTOR", "");
 }
 
-template<u32 count>
-constexpr Fences<count>::Fences(Fences&& fences) noexcept {
+template<Vulkan::u32 count>
+constexpr Vulkan::Fences<count>::Fences(Fences&& fences) noexcept {
     this->operator = (std::move(fences));
 }
 
-template<u32 count>
-constexpr void Fences<count>::operator = (Fences&& fences) noexcept {
+template<Vulkan::u32 count>
+constexpr void Vulkan::Fences<count>::operator = (Fences&& fences) noexcept {
     this->fences   = std::move(fences.fences);
     this->p_device = fences.p_device;
 
     fences.reset_items();
 }
 
-template<u32 count>
-Result Fences<count>::create(Device& device) {
+template<Vulkan::u32 count>
+Vulkan::Result Vulkan::Fences<count>::create(Device& device) {
     if (device.is_invalid()) {
         logger.warning("FENCES-ARRAY : TO FUNCTION \"create\" PASSED INVALID DEVICE", "");
         return Error::InvalidDevice;
@@ -140,42 +171,21 @@ Result Fences<count>::create(Device& device) {
     return Error::Success;
 }
 
-template<u32 count>
-constexpr Fence Fences<count>::operator [] (u32 index) {
+template<Vulkan::u32 count>
+constexpr Vulkan::Fence Vulkan::Fences<count>::operator [] (u32 index) {
     if (index >= this->fences.size()) logger.warning("FENCES-ARRAY : INDEX OUT OF BOUNCE", "INDEX: {}, SIZE: {}", index, this->fences.size());
 
     return { this->fences[index], this->get_device() };
 }
 
-template<>
-class Fences<0> {
-    std::vector<VkFence> fences;
-    Device*              p_device = nullptr;
-    public:
-    Result create(Device&, u32 count);
 
-    constexpr Fences() {}
-    ~Fences();
 
-    constexpr Fences(Fences&&)           noexcept;
-    constexpr void operator = (Fences&&) noexcept;
-
-    constexpr Fence operator [] (u32 index);
-
-    constexpr bool is_valid()   const { return !this->is_invalid(); }
-    constexpr bool is_invalid() const { return this->p_device == nullptr; }
-
-    constexpr Device& get_device() { return *this->p_device; }
-
-    constexpr void reset_items();
-};
-
-constexpr void Fences<0>::reset_items() {
+constexpr void Vulkan::Fences<0>::reset_items() {
     this->fences.clear();
     this->p_device = nullptr;
 }
 
-Fences<0>::~Fences() {
+Vulkan::Fences<0>::~Fences() {
     if (this->is_valid()) {
         for (auto& fence : this->fences) if (fence != nullptr) vkDestroyFence(this->get_device(), fence, nullptr);
 
@@ -184,18 +194,18 @@ Fences<0>::~Fences() {
     } else logger.warning("FENCES-VECTOR : NON-VALID OBJECT CALLED DESTRUCTOR", "");
 }
 
-constexpr Fences<0>::Fences(Fences&& fences) noexcept {
+constexpr Vulkan::Fences<0>::Fences(Fences&& fences) noexcept {
     this->operator = (std::move(fences));
 }
 
-constexpr void Fences<0>::operator = (Fences&& fences) noexcept {
+constexpr void Vulkan::Fences<0>::operator = (Fences&& fences) noexcept {
     this->fences   = std::move(fences.fences);
     this->p_device = fences.p_device;
 
     fences.reset_items();
 }
 
-Result Fences<0>::create(Device& device, u32 count) {
+Vulkan::Result Vulkan::Fences<0>::create(Device& device, u32 count) {
     if (device.is_invalid()) {
         logger.warning("FENCES-VECTOR : TO FUNCTION \"create\" PASSED INVALID DEVICE", "");
         return Error::InvalidDevice;
@@ -222,7 +232,7 @@ Result Fences<0>::create(Device& device, u32 count) {
     return Error::Success;
 }
 
-constexpr Fence Fences<0>::operator [] (u32 index) {
+constexpr Vulkan::Fence Vulkan::Fences<0>::operator [] (u32 index) {
     if (index >= this->fences.size()) logger.warning("FENCES-VECTOR : INDEX OUT OF BOUNCE", "INDEX: {}, SIZE: {}", index, this->fences.size());
 
     return { this->fences[index], this->get_device() };

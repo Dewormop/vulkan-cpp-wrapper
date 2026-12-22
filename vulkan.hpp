@@ -82,7 +82,7 @@ namespace Vulkan {
 
         bool add_modification(std::string_view object_name, const Modification& modification) {
             if (this->p_compare_modifications->modifications.find(modification) == this->p_compare_modifications->modifications.end()) {
-                logger.warning("{}S : {} NOT PRESENT", "NAME: {}", object_name, object_name, modification);
+                logger.warning("{} : NOT PRESENT", "NAME: {}", object_name, modification);
                 return false;
 
             } else this->modifications.insert(modification);
@@ -100,13 +100,6 @@ namespace Vulkan {
 #include "core/get_function_elements.hpp"
 
 namespace Vulkan {
-    PFN_vkGetPhysicalDeviceDescriptorSizeEXT get_descriptor_size        = nullptr;
-    PFN_vkWriteResourceDescriptorsEXT        write_resource_descriptors = nullptr;
-    PFN_vkCreateShadersEXT                   create_shaders             = nullptr;
-    PFN_vkDestroyShaderEXT                   destroy_shader             = nullptr;
-    PFN_vkCmdBindShadersEXT                  cmd_bind_shaders           = nullptr;
-    PFN_vkCmdBindResourceHeapEXT             cmd_bind_resource_heap     = nullptr;
-
     struct Instance {
         struct Extensions : public ModificationsObject {
             void set_compare_extensions(const Extensions& extensions) { this->p_compare_modifications = &extensions; }
@@ -125,6 +118,13 @@ namespace Vulkan {
         Extensions extensions, instance_extensions;
         Layers     layers,     instance_layers;
 
+        PFN_vkGetPhysicalDeviceDescriptorSizeEXT get_descriptor_size        = nullptr;
+        PFN_vkWriteResourceDescriptorsEXT        write_resource_descriptors = nullptr;
+        PFN_vkCreateShadersEXT                   create_shaders             = nullptr;
+        PFN_vkDestroyShaderEXT                   destroy_shader             = nullptr;
+        PFN_vkCmdBindShadersEXT                  cmd_bind_shaders           = nullptr;
+        PFN_vkCmdBindResourceHeapEXT             cmd_bind_resource_heap     = nullptr;
+
         Result create();
 
         Instance();
@@ -136,6 +136,9 @@ namespace Vulkan {
         Instance& operator = (Instance&&)      = delete;
 
         ~Instance();
+
+        template<typename Function>
+        Result load(Function&&);
 
         constexpr operator VkInstance() { return this->handle; }
 
@@ -181,7 +184,8 @@ namespace Vulkan {
         constexpr bool is_valid()   const { return !this->is_invalid(); }
         constexpr bool is_invalid() const { return this->handle == nullptr; }
 
-        constexpr Device& get_device();
+        constexpr Device&   get_device();
+        constexpr Instance& get_instance();
     };
 
     struct PhysicalDevice {
@@ -197,7 +201,7 @@ namespace Vulkan {
 
         VkPhysicalDeviceDescriptorHeapPropertiesEXT descriptor_heap_properties { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_HEAP_PROPERTIES_EXT };
 
-        Result select(Instance&);
+        Result get(Instance&);
 
         constexpr operator VkPhysicalDevice() { return this->handle; }
 
@@ -208,12 +212,28 @@ namespace Vulkan {
     };
 
     struct Device {
+        struct Features {
+            struct Feature {
+                VkStructureType structure_type;
+                Feature*        p_next_feature = nullptr;
+            };
+
+            Feature* p_first_feature = nullptr;
+            Feature* p_last_feature  = nullptr;
+
+            ~Features();
+
+            template<typename _Feature>
+            void add_feature(_Feature);
+        };
+
         VkDevice        handle            = nullptr;
         Instance*       p_instance        = nullptr;
         VmaAllocator    allocator         = nullptr;
         PhysicalDevice* p_physical_device = nullptr;
 
         PhysicalDevice::Extensions extensions;
+        Features                   features;
 
         std::vector<std::pair<Queue*, Queue::Usage::Value>> queues;
 
@@ -226,7 +246,7 @@ namespace Vulkan {
 
         ~Device();
 
-        Device();
+        Device() {}
 
         Device(const Device&) = delete;
         Device(Device&&)      = delete;
@@ -240,6 +260,9 @@ namespace Vulkan {
 
         constexpr void add_queue(Queue& queue, Queue::Usage::Value mask) { this->queues.push_back({&queue, mask}); }
 
+        template<typename Function>
+        Result load(Function&&);
+
         constexpr bool is_valid()   const { return !this->is_invalid();     }
         constexpr bool is_invalid() const { return this->handle == nullptr; }
 
@@ -249,19 +272,19 @@ namespace Vulkan {
         constexpr void reset_items();
     };
 
-    struct FunctionLoader {
-        Device* p_device = nullptr;
-
-        FunctionLoader(Device& device) : p_device(&device) {}
-        ~FunctionLoader() { this->p_device = nullptr; }
-
-        template<typename Function>
-        Result load(Function&&);
-
-        constexpr Device& get_device() { return *this->p_device; }
+    struct Descriptor {
+        struct Heap;
     };
 };
 
 #include "core/instance.hpp"
 #include "core/device.hpp"
-#include "core/function_loader.hpp"
+#include "core/command_buffer.hpp"
+#include "core/fences.hpp"
+#include "core/semaphores.hpp"
+#include "core/buffer.hpp"
+#include "core/image_base.hpp"
+#include "core/image.hpp"
+#include "core/descriptor_heap.hpp"
+#include "core/shader.hpp"
+#include "core/memory_barrier.hpp"

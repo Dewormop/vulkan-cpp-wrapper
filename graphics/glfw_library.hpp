@@ -1,17 +1,17 @@
 struct GLFW_Library {
-    Result initialize();
+    Vulkan::Result initialize();
     ~GLFW_Library();
 };
 
-Result GLFW_Library::initialize() {
+Vulkan::Result GLFW_Library::initialize() {
     int result = glfwInit();
 
-    if constexpr (!unsafe_check) if (!result) {
-        if constexpr (!unsafe_log) logger.warning("WINDOW", "FAILED TO INIT GLFW");
-        return Error::GlfwInitializationFailed;
+    if (!result) {
+        logger.warning("WINDOW", "FAILED TO INIT GLFW");
+        return Vulkan::Error::GlfwInitializationFailed;
     }
 
-    return Error::Success;
+    return Vulkan::Error::Success;
 }
 
 GLFW_Library::~GLFW_Library() {
