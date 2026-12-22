@@ -8,8 +8,8 @@
 #include <fstream>
 #include <map>
 #include <queue>
+#include <set>
 #include <chrono>
-
 
 #define VMA_IMPLEMENTATION
 
@@ -68,7 +68,32 @@ namespace Vulkan {
         static void call_function(Result&, Function&&, Type&&, Types&&...);
 
         template<typename Type, typename... Types>
+        static constexpr u32 get_offset_prototype();
+
+        template<typename... Types>
         static constexpr u32 get_offset();
+    };
+
+    struct ModificationsObject {
+        using Modification = std::string;
+
+        std::set<Modification>     modifications;
+        const ModificationsObject* p_compare_modifications = nullptr;
+
+        bool add_modification(std::string_view object_name, const Modification& modification) {
+            if (this->p_compare_modifications->modifications.find(modification) == this->p_compare_modifications->modifications.end()) {
+                logger.warning("{}S : {} NOT PRESENT", "NAME: {}", object_name, object_name, modification);
+                return false;
+
+            } else this->modifications.insert(modification);
+
+            return true;
+        }
+
+        constexpr void reset() {
+            this->modifications.clear();
+            this->p_compare_modifications = nullptr;
+        }
     };
 };
 
@@ -83,11 +108,26 @@ namespace Vulkan {
     PFN_vkCmdBindResourceHeapEXT             cmd_bind_resource_heap     = nullptr;
 
     struct Instance {
+        struct Extensions : public ModificationsObject {
+            void set_compare_extensions(const Extensions& extensions) { this->p_compare_modifications = &extensions; }
+            Result set_extensions();
+            Result add_extension(const Modification& extension);
+        };
+
+        struct Layers : public ModificationsObject {
+            void set_compare_layers(const Layers& layers) { this->p_compare_modifications = &layers; }
+            Result set_layers();
+            Result add_layer(const Modification& layer);
+        };
+
         VkInstance handle = nullptr;
+
+        Extensions extensions, instance_extensions;
+        Layers     layers,     instance_layers;
 
         Result create();
 
-        Instance() {}
+        Instance();
 
         Instance(const Instance&) = delete;
         Instance(Instance&&)      = delete;
@@ -145,31 +185,48 @@ namespace Vulkan {
     };
 
     struct PhysicalDevice {
-        VkPhysicalDevice physical_device = nullptr;
+        struct Extensions : public ModificationsObject {
+            void set_compare_extensions(const Extensions& extensions) { this->p_compare_modifications = &extensions; }
+            Result set_extensions(PhysicalDevice&);
+            Result add_extension(const Modification& extension);
+        };
+
+        VkPhysicalDevice handle = nullptr;
+
+        Extensions physical_device_extensions;
 
         VkPhysicalDeviceDescriptorHeapPropertiesEXT descriptor_heap_properties { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_HEAP_PROPERTIES_EXT };
 
-        constexpr operator VkPhysicalDevice() { return this->physical_device; }
+        Result select(Instance&);
+
+        constexpr operator VkPhysicalDevice() { return this->handle; }
 
         inline VkPhysicalDeviceProperties get_properties();
 
         constexpr bool is_valid()   const { return !this->is_invalid(); }
-        constexpr bool is_invalid() const { return this->physical_device == nullptr; }
+        constexpr bool is_invalid() const { return this->handle == nullptr; }
     };
 
     struct Device {
-        VkDevice     handle     = nullptr;
-        Instance*    p_instance = nullptr;
-        VmaAllocator allocator  = nullptr;
+        VkDevice        handle            = nullptr;
+        Instance*       p_instance        = nullptr;
+        VmaAllocator    allocator         = nullptr;
+        PhysicalDevice* p_physical_device = nullptr;
 
-        PhysicalDevice physical_device;
+        PhysicalDevice::Extensions extensions;
 
         std::vector<std::pair<Queue*, Queue::Usage::Value>> queues;
 
         Result create(Instance&);
+
+        void set_physical_device(PhysicalDevice& physical_device) {
+            this->p_physical_device = &physical_device;
+            this->extensions.set_compare_extensions(physical_device.physical_device_extensions);
+        }
+
         ~Device();
 
-        Device() {}
+        Device();
 
         Device(const Device&) = delete;
         Device(Device&&)      = delete;
@@ -186,7 +243,8 @@ namespace Vulkan {
         constexpr bool is_valid()   const { return !this->is_invalid();     }
         constexpr bool is_invalid() const { return this->handle == nullptr; }
 
-        constexpr Instance& get_instance() { return *this->p_instance; }
+        constexpr Instance&       get_instance()        { return *this->p_instance;        }
+        constexpr PhysicalDevice& get_physical_device() { return *this->p_physical_device; }
 
         constexpr void reset_items();
     };

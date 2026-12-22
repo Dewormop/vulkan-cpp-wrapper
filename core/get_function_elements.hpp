@@ -59,7 +59,13 @@ void Vulkan::GetElements::call_function(Result& result, Function&& function, Typ
 }
 
 template<typename Type, typename... Types>
-constexpr Vulkan::u32 Vulkan::GetElements::get_offset() {
+constexpr Vulkan::u32 Vulkan::GetElements::get_offset_prototype() {
     if constexpr (sizeof...(Types) > 0) return is_included<Type>() + get_offset<Types...>();
-    else return is_included<Type>();
+    else                                return is_included<Type>();
+}
+
+template<typename... Types>
+constexpr Vulkan::u32 Vulkan::GetElements::get_offset() {
+    if constexpr (sizeof...(Types) == 0) return 0;
+    else                                 return get_offset_prototype<Types...>();
 }

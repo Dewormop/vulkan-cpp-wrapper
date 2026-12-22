@@ -1,3 +1,19 @@
+Vulkan::Result Vulkan::PhysicalDevice::Extensions::set_extensions(PhysicalDevice& physical_device) {
+    auto [result, extensions] = GetElements::function<GetElements::Usage::WithCheck, VkExtensionProperties>(vkEnumerateDeviceExtensionProperties, physical_device, nullptr);
+    if (result.is_invalid()) return result;
+
+    for (auto [extension, version] : extensions) this->modifications.insert(extension);
+
+    return Error::Success;
+}
+
+Vulkan::Result Vulkan::PhysicalDevice::Extensions::add_extension(const Modification& extension) {
+    bool result = dynamic_cast<ModificationsObject*>(this)->add_modification("DEVICE-EXTENSION", extension);
+    return result ? Error::Success : Error::ExtensionNotPresent;
+}
+
+
+
 Vulkan::Result Vulkan::Queue::submit(const std::vector<VkSubmitInfo2>& submit_info) {
     Result result = vkQueueSubmit2(this->handle, static_cast<u32>(submit_info.size()), submit_info.data(), nullptr);
 
@@ -8,10 +24,41 @@ Vulkan::Result Vulkan::Queue::submit(const std::vector<VkSubmitInfo2>& submit_in
 }
 
 
+Vulkan::Result Vulkan::PhysicalDevice::select(Instance& instance) {
+    auto [result, physical_devices] = GetElements::function<GetElements::Usage::WithCheck, VkPhysicalDevice>(vkEnumeratePhysicalDevices, instance);
+
+    if (result.is_invalid()) {
+        logger.warning("PHYSICAL DEVICE : FAILED TO GET DEVICES", "ERROR: {}", result.get_name());
+        return result;
+    }
+
+    for (auto device : physical_devices) {
+        PhysicalDevice device_object { device };
+        if (device_object.get_properties().deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
+            this->handle = device;
+            break;
+        }
+    }
+
+    if (this->is_invalid()) this->handle = physical_devices.front();
+
+    this->physical_device_extensions.set_extensions(*this);
+
+    VkPhysicalDeviceProperties2 physical_device_properties {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+        .pNext = &this->descriptor_heap_properties
+    };
+
+    vkGetPhysicalDeviceProperties2(this->handle, &physical_device_properties);
+
+
+    return Error::Success;
+}
+
 VkPhysicalDeviceProperties Vulkan::PhysicalDevice::get_properties() {
     VkPhysicalDeviceProperties properties;
 
-    vkGetPhysicalDeviceProperties(this->physical_device, &properties);
+    vkGetPhysicalDeviceProperties(this->handle, &properties);
 
     return properties;
 }
@@ -23,6 +70,10 @@ constexpr Vulkan::Device& Vulkan::Queue::get_device() {
 }
 
 
+
+Vulkan::Device::Device() {
+
+}
 
 constexpr void Vulkan::Device::reset_items() {
     this->handle     = nullptr;
@@ -46,40 +97,18 @@ Vulkan::Result Vulkan::Device::create(Instance& instance) {
         return Error::InvalidInstance;
     }
 
-    this->p_instance = &instance;
-
-    {
-        auto [physical_device_result, physical_devices] = GetElements::function<GetElements::Usage::WithCheck, VkPhysicalDevice>(vkEnumeratePhysicalDevices, instance);
-
-        if (physical_device_result.is_invalid()) {
-            logger.warning("DEVICE : IN FUNCTION \"create\" FAILED TO GET PHYSICAL DEVICES", "ERROR: {}", physical_device_result.get_name());
-            return physical_device_result;
-        }
-
-        for (VkPhysicalDevice physical_device : physical_devices) {
-            PhysicalDevice physical_device_object { physical_device };
-
-            if (physical_device_object.get_properties().deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
-                this->physical_device = physical_device_object;
-                break;
-            }
-        }
-
-        if (this->physical_device.is_invalid()) this->physical_device = { physical_devices.front() };
+    if (this->p_physical_device == nullptr) {
+        logger.warning("DEVICE : PHYSICAL DEVICE WASN'T SETTED", "");
+        return Error::InvalidPhysicalDevice;
     }
 
-    VkPhysicalDeviceProperties2 physical_device_properties {
-        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
-        .pNext = &this->physical_device.descriptor_heap_properties
-    };
-
-    vkGetPhysicalDeviceProperties2(this->physical_device.physical_device, &physical_device_properties);
+    this->p_instance = &instance;
 
     std::vector<VkDeviceQueueCreateInfo> device_queues_info;
     std::vector<int>                     queues_count;
 
     {
-        auto [queue_result, queues_properties] = GetElements::function<GetElements::Usage::Default, VkQueueFamilyProperties>(vkGetPhysicalDeviceQueueFamilyProperties, this->physical_device);
+        auto [queue_result, queues_properties] = GetElements::function<GetElements::Usage::Default, VkQueueFamilyProperties>(vkGetPhysicalDeviceQueueFamilyProperties, this->get_physical_device());
 
         if (queue_result.is_invalid()) {
             logger.warning("DEVICE : IN FUNCTION \"create\" FAILED TO GET QUEUES PROPERTIES", "ERROR: {}", queue_result.get_name());
@@ -113,12 +142,9 @@ Vulkan::Result Vulkan::Device::create(Instance& instance) {
         }
     }
 
-    std::vector<const char*> extensions {
-        VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME,
-        VK_EXT_SHADER_OBJECT_EXTENSION_NAME,
-        VK_KHR_SWAPCHAIN_EXTENSION_NAME,
-        VK_KHR_MAINTENANCE_5_EXTENSION_NAME
-    };
+    std::vector<const char*> extensions;
+    extensions.reserve(this->extensions.modifications.size());
+    for (auto extension : this->extensions.modifications) extensions.push_back(extension.data());
 
     VkPhysicalDeviceVulkan12Features vulkan_1_2_features {
         .sType                             = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
@@ -163,7 +189,9 @@ Vulkan::Result Vulkan::Device::create(Instance& instance) {
         .ppEnabledExtensionNames = extensions.data()
     };
 
-    Result result = vkCreateDevice(this->physical_device, &create_info, nullptr, &this->handle);
+    Result result = vkCreateDevice(this->get_physical_device(), &create_info, nullptr, &this->handle);
+
+    this->extensions.reset();
 
     for (auto& queue_info : device_queues_info) {
         delete queue_info.pQueuePriorities;
@@ -203,7 +231,7 @@ Vulkan::Result Vulkan::Device::create(Instance& instance) {
 
     VmaAllocatorCreateInfo allocator_create_info {
         .flags            = VMA_ALLOCATOR_CREATE_KHR_MAINTENANCE5_BIT | VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT,
-        .physicalDevice   = this->physical_device,
+        .physicalDevice   = this->get_physical_device(),
         .device           = this->handle,
         .pVulkanFunctions = &vulkan_functions,
         .instance         = instance,
