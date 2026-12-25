@@ -7,7 +7,7 @@ Vulkan::Result GLFW_Library::initialize() {
     int result = glfwInit();
 
     if (!result) {
-        logger.warning("WINDOW", "FAILED TO INIT GLFW");
+        logger.warning("GLFW LIBRARY", "FAILED TO INITIALIZE");
         return Vulkan::Error::GlfwInitializationFailed;
     }
 
