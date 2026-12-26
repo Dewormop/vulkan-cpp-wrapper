@@ -3,7 +3,7 @@ namespace Vulkan {
 
     struct Window {
         enum class Key;
-        struct Callback { 
+        struct Callback {
             enum Type {
                 Key,
                 WrittenChar,
@@ -149,17 +149,7 @@ void Vulkan::Window::reset_items() {
 }
 
 Vulkan::Window::Window(Window&& window) noexcept {
-    this->handle      = window.handle;
-    this->p_swapchain = window.p_swapchain;
-    this->max_extent  = window.max_extent;
-    this->extent      = window.extent;
-
-    this->surface    = std::move(window.surface);
-    this->callbacks  = std::move(window.callbacks);
-    this->keys_info  = std::move(window.keys_info);
-    this->keys_state = std::move(window.keys_state);
-
-    window.reset_items();
+    this->operator = (std::move(window));
 }
 
 void Vulkan::Window::operator = (Window&& window) noexcept {
@@ -202,7 +192,7 @@ Vulkan::Result Vulkan::Window::create(Device& device, std::string_view window_na
 
     this->surface.p_device = &device;
 
-    Vulkan::Window::windows[this->handle] = this;
+    Window::windows[this->handle] = this;
 
     this->set_callback(Callback::Key, Vulkan::Window::key_callback);
 
@@ -216,8 +206,10 @@ Vulkan::Result Vulkan::Window::create(Device& device, std::string_view window_na
 }
 
 Vulkan::Window::~Window() {
-    if (!this->is_invalid()) {
+    if (this->is_valid()) {
         glfwDestroyWindow(this->handle);
+
+//        Window::windows.erase(this->handle);
 
         this->reset_items();
 

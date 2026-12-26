@@ -6,9 +6,10 @@ namespace Vulkan {
         VkSemaphore* p_semaphore = nullptr;
         Device*      p_device    = nullptr;
         public:
+        constexpr Semaphore() {}
         constexpr Semaphore(VkSemaphore&, Device&);
 
-        constexpr operator VkSemaphore()  { return *this->p_semaphore; }
+        constexpr operator VkSemaphore()  { return this->p_semaphore ? *this->p_semaphore : nullptr; }
         constexpr VkSemaphore* get_data() { return this->p_semaphore; }
 
         constexpr bool is_valid()   const { return !this->is_invalid(); }

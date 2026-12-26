@@ -205,7 +205,7 @@ Vulkan::Result Vulkan::Device::create(Instance& instance) {
 
     VkDeviceCreateInfo create_info {
         .sType                   = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
-        // .pNext                   = this->features.p_first_feature,
+        .pNext                   = this->features.p_first_feature,
         .queueCreateInfoCount    = static_cast<u32>(device_queues_info.size()),
         .pQueueCreateInfos       = device_queues_info.data(),
         .enabledExtensionCount   = static_cast<u32>(extensions.size()),

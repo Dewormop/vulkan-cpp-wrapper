@@ -19,8 +19,8 @@ namespace Vulkan {
 
         struct Image {
             Result         result;
-            Vulkan::Image* p_image;
-            u32            index;
+            Vulkan::Image* p_handle;
+            u32            id;
         };
 
         Image get_image(Semaphore, u64 timeout = 100);
@@ -34,7 +34,7 @@ namespace Vulkan {
         constexpr void reset_items();
 
         private:
-        Result get_images(); 
+        Result get_images();
     };
 };
 
@@ -48,14 +48,7 @@ constexpr void Vulkan::Swapchain::reset_items() {
 }
 
 constexpr Vulkan::Swapchain::Swapchain(Swapchain&& swapchain) noexcept {
-    this->handle           = swapchain.handle;
-    this->additional_usage = swapchain.additional_usage;
-    this->format           = swapchain.format;
-    this->p_window         = swapchain.p_window;
-
-    this->images = std::move(swapchain.images);
-
-    swapchain.reset_items();
+    this->operator = (std::move(swapchain));
 }
 
 constexpr void Vulkan::Swapchain::operator = (Swapchain&& swapchain) noexcept {
@@ -138,11 +131,6 @@ Vulkan::Swapchain::Image Vulkan::Swapchain::get_image(Semaphore semaphore, u64 t
         return { .result = Error::InvalidSwapchain };
     }
 
-    if (semaphore.is_invalid()) {
-        logger.warning("SWAPCHAIN : TO FUNCTION \"get_image\" WAS PASSED INVALID SEMAPHORE", "");
-        return { .result = Error::InvalidSemaphore };
-    }
-
     u32 image_index;
     Result result = vkAcquireNextImageKHR(this->get_device(), this->handle, timeout, semaphore, nullptr, &image_index);
 
@@ -151,7 +139,7 @@ Vulkan::Swapchain::Image Vulkan::Swapchain::get_image(Semaphore semaphore, u64 t
         return { .result = result };
     }
 
-    return { .result = Error::Success, .p_image = &this->images[image_index], .index = image_index };
+    return { .result = Error::Success, .p_handle = &this->images[image_index], .id = image_index };
 }
 
 Vulkan::Result Vulkan::Swapchain::get_images() {
