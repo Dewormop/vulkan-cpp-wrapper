@@ -3,7 +3,7 @@ enum class Vulkan::Error {
     InvalidDevice                             = -15,
     InvalidInstance                           = -16,
     InvalidPath                               = -17,
-    InvalidDescriptorHeap                     = -18,
+    InvalidResourceDescriptorHeap             = -18,
     InvalidBuffer                             = -19,
     InvalidImage                              = -20,
     InvalidCommandBuffer                      = -21,
@@ -26,6 +26,7 @@ enum class Vulkan::Error {
 
     UnloadedFunction                          = -34,
     NoTargetValue                             = -35,
+    InvalidImageView                          = -36,
 
     Success                                   = VK_SUCCESS,
     NotReady                                  = VK_NOT_READY,
@@ -82,79 +83,79 @@ enum class Vulkan::Error {
 template<>
 constexpr std::string_view ResultType<Vulkan::Error, Vulkan::Error::Success, int>::get_name() const {
     switch (static_cast<Vulkan::Error>(this->value)) {
-        case Vulkan::Error::InvalidQueue:                              return "InvalidQueue";
-        case Vulkan::Error::InvalidDevice:                             return "InvalidDevice";
-        case Vulkan::Error::InvalidInstance:                           return "InvalidInstance";
-        case Vulkan::Error::InvalidPath:                               return "InvalidPath";
-        case Vulkan::Error::InvalidDescriptorHeap:                     return "InvalidDescriptorHeap";
-        case Vulkan::Error::InvalidBuffer:                             return "InvalidBuffer";
-        case Vulkan::Error::InvalidImage:                              return "InvalidImage";
-        case Vulkan::Error::InvalidCommandBuffer:                      return "InvalidCommandBuffer";
-        case Vulkan::Error::InvalidSemaphore:                          return "InvalidSemaphore";
-        case Vulkan::Error::InvalidSemaphores:                         return "InvalidSemaphores";
-        case Vulkan::Error::InvalidFence:                              return "InvalidFence";
-        case Vulkan::Error::InvalidFences:                             return "InvalidFences";
+        case Vulkan::Error::InvalidQueue:                           return "InvalidQueue";
+        case Vulkan::Error::InvalidDevice:                          return "InvalidDevice";
+        case Vulkan::Error::InvalidInstance:                        return "InvalidInstance";
+        case Vulkan::Error::InvalidPath:                            return "InvalidPath";
+        case Vulkan::Error::InvalidResourceDescriptorHeap:          return "InvalidResourceDescriptorHeap";
+        case Vulkan::Error::InvalidBuffer:                          return "InvalidBuffer";
+        case Vulkan::Error::InvalidImage:                           return "InvalidImage";
+        case Vulkan::Error::InvalidCommandBuffer:                   return "InvalidCommandBuffer";
+        case Vulkan::Error::InvalidSemaphore:                       return "InvalidSemaphore";
+        case Vulkan::Error::InvalidSemaphores:                      return "InvalidSemaphores";
+        case Vulkan::Error::InvalidFence:                           return "InvalidFence";
+        case Vulkan::Error::InvalidFences:                          return "InvalidFences";
 
-        case Vulkan::Error::OutOfBounce:                               return "OutOfBounce";
-        case Vulkan::Error::InvalidParameter:                          return "InvalidParameter";
-        case Vulkan::Error::InvalidDeviceAddress:                      return "InvalidDeviceAddress";
+        case Vulkan::Error::OutOfBounce:                            return "OutOfBounce";
+        case Vulkan::Error::InvalidParameter:                       return "InvalidParameter";
+        case Vulkan::Error::InvalidDeviceAddress:                   return "InvalidDeviceAddress";
 
-        case Vulkan::Error::InvalidWindow:                             return "InvalidWindow";
-        case Vulkan::Error::InvalidSurface:                            return "InvalidSurface";
-        case Vulkan::Error::InvalidSwapchain:                          return "InvalidSwapchain";
+        case Vulkan::Error::InvalidWindow:                          return "InvalidWindow";
+        case Vulkan::Error::InvalidSurface:                         return "InvalidSurface";
+        case Vulkan::Error::InvalidSwapchain:                       return "InvalidSwapchain";
 
-        case Vulkan::Error::GlfwInitializationFailed:                  return "GlfwInitializationFailed";
+        case Vulkan::Error::GlfwInitializationFailed:               return "GlfwInitializationFailed";
 
-        case Vulkan::Error::Success:                                   return "Success";
-        case Vulkan::Error::NotReady:                                  return "NotReady";
-        case Vulkan::Error::Timeout:                                   return "Timeout";
-        case Vulkan::Error::EventSet:                                  return "EventSet";
-        case Vulkan::Error::EventReset:                                return "EventReset";
-        case Vulkan::Error::Incomplete:                                return "Incomplete";
-        case Vulkan::Error::OutOfHostMemory:                           return "OutOfHostMemory";
-        case Vulkan::Error::OutOfDeviceMemory:                         return "OutOfDeviceMemory";
-        case Vulkan::Error::VulkanInitializationFailed:                return "VulkanInitializationFailed";
-        case Vulkan::Error::DeviceLost:                                return "DeviceLost";
-        case Vulkan::Error::MemoryMapFailed:                           return "MemoryMapFailed";
-        case Vulkan::Error::LayerNotPresent:                           return "LayerNotPresent";
-        case Vulkan::Error::ExtensionNotPresent:                       return "ExtensionNotPresent";
-        case Vulkan::Error::FeatureNotPresent:                         return "FeatureNotPresent";
-        case Vulkan::Error::IncompatibleDriver:                        return "IncompatibleDriver";
-        case Vulkan::Error::TooManyObjects:                            return "TooManyObjects";
-        case Vulkan::Error::FormatNotSupported:                        return "FormatNotSupported";
-        case Vulkan::Error::FragmentedPool:                            return "FragmentedPool";
-        case Vulkan::Error::Unknown:                                   return "Unknown";
-        case Vulkan::Error::OutOfPoolMemory:                           return "OutOfPoolMemory";
-        case Vulkan::Error::InvalidExternalHandle:                     return "InvalidExternalHandle";
-        case Vulkan::Error::Fragmentation:                             return "Fragmentation";
-        case Vulkan::Error::InvalidOpaqueCaptureAddress:               return "InvalidOpaqueCaptureAddress";
-        case Vulkan::Error::PipelineCompileRequired:                   return "PipelineCompileRequired";
-        case Vulkan::Error::NotPermitted:                              return "NotPermitted";
-        case Vulkan::Error::SurfaceLostKHR:                            return "SurfaceLostKHR";
-        case Vulkan::Error::NativeWindowInUseKHR:                      return "NativeWindowInUseKHR";
-        case Vulkan::Error::SuboptimalKHR:                             return "SuboptimalKHR";
-        case Vulkan::Error::OutOfDateKHR:                              return "OutOfDateKHR";
-        case Vulkan::Error::IncompatibleDisplayKHR:                    return "IncompatibleDisplayKHR";
-        case Vulkan::Error::ValidationFailedExt:                       return "ValidationFailedExt";
-        case Vulkan::Error::InvalidShaderNv:                           return "InvalidShaderNv";
-        case Vulkan::Error::ImageUsageNotSupportedKHR:                 return "ImageUsageNotSupportedKHR";
-        case Vulkan::Error::VideoPictureLayoutNotSupportedKHR:         return "VideoPictureLayoutNotSupportedKHR";
-        case Vulkan::Error::VideoProfileOperationNotSupportedKHR:      return "VideoProfileOperationNotSupportedKHR";
-        case Vulkan::Error::VideoProfileFormatNotSupportedKHR:         return "VideoProfileFormatNotSupportedKHR";
-        case Vulkan::Error::VideoProfileCodecNotSupportedKHR:          return "VideoProfileCodecNotSupportedKHR";
-        case Vulkan::Error::VideoStdVersionNotSupportedKHR:            return "VideoStdVersionNotSupportedKHR";
-        case Vulkan::Error::InvalidDrmFormatModifierPlaneLayoutExt:    return "InvalidDrmFormatModifierPlaneLayoutExt";
-        case Vulkan::Error::FullScreenExclusiveModeLostExt:            return "FullScreenExclusiveModeLostExt";
-        case Vulkan::Error::ThreadIdleKHR:                             return "ThreadIdleKHR";
-        case Vulkan::Error::ThreadDoneKHR:                             return "ThreadDoneKHR";
-        case Vulkan::Error::OperationDeferredKHR:                      return "OperationDeferredKHR";
-        case Vulkan::Error::OperationNotDeferredKHR:                   return "OperationNotDeferredKHR";
-        case Vulkan::Error::InvalidVideoStdParametersKHR:              return "InvalidVideoStdParametersKHR";
-        case Vulkan::Error::CompressionExhaustedExt:                   return "CompressionExhaustedExt";
-        case Vulkan::Error::IncompatibleShaderBinaryExt:               return "IncompatibleShaderBinaryExt";
-        case Vulkan::Error::PipelineBinaryMissingKHR:                  return "PipelineBinaryMissingKHR";
-        case Vulkan::Error::NotEnoughSpaceKHR:                         return "NotEnoughSpaceKHR";
-        case Vulkan::Error::ResultMaxEnum:                             return "ResultMaxEnum";
+        case Vulkan::Error::Success:                                return "Success";
+        case Vulkan::Error::NotReady:                               return "NotReady";
+        case Vulkan::Error::Timeout:                                return "Timeout";
+        case Vulkan::Error::EventSet:                               return "EventSet";
+        case Vulkan::Error::EventReset:                             return "EventReset";
+        case Vulkan::Error::Incomplete:                             return "Incomplete";
+        case Vulkan::Error::OutOfHostMemory:                        return "OutOfHostMemory";
+        case Vulkan::Error::OutOfDeviceMemory:                      return "OutOfDeviceMemory";
+        case Vulkan::Error::VulkanInitializationFailed:             return "VulkanInitializationFailed";
+        case Vulkan::Error::DeviceLost:                             return "DeviceLost";
+        case Vulkan::Error::MemoryMapFailed:                        return "MemoryMapFailed";
+        case Vulkan::Error::LayerNotPresent:                        return "LayerNotPresent";
+        case Vulkan::Error::ExtensionNotPresent:                    return "ExtensionNotPresent";
+        case Vulkan::Error::FeatureNotPresent:                      return "FeatureNotPresent";
+        case Vulkan::Error::IncompatibleDriver:                     return "IncompatibleDriver";
+        case Vulkan::Error::TooManyObjects:                         return "TooManyObjects";
+        case Vulkan::Error::FormatNotSupported:                     return "FormatNotSupported";
+        case Vulkan::Error::FragmentedPool:                         return "FragmentedPool";
+        case Vulkan::Error::Unknown:                                return "Unknown";
+        case Vulkan::Error::OutOfPoolMemory:                        return "OutOfPoolMemory";
+        case Vulkan::Error::InvalidExternalHandle:                  return "InvalidExternalHandle";
+        case Vulkan::Error::Fragmentation:                          return "Fragmentation";
+        case Vulkan::Error::InvalidOpaqueCaptureAddress:            return "InvalidOpaqueCaptureAddress";
+        case Vulkan::Error::PipelineCompileRequired:                return "PipelineCompileRequired";
+        case Vulkan::Error::NotPermitted:                           return "NotPermitted";
+        case Vulkan::Error::SurfaceLostKHR:                         return "SurfaceLostKHR";
+        case Vulkan::Error::NativeWindowInUseKHR:                   return "NativeWindowInUseKHR";
+        case Vulkan::Error::SuboptimalKHR:                          return "SuboptimalKHR";
+        case Vulkan::Error::OutOfDateKHR:                           return "OutOfDateKHR";
+        case Vulkan::Error::IncompatibleDisplayKHR:                 return "IncompatibleDisplayKHR";
+        case Vulkan::Error::ValidationFailedExt:                    return "ValidationFailedExt";
+        case Vulkan::Error::InvalidShaderNv:                        return "InvalidShaderNv";
+        case Vulkan::Error::ImageUsageNotSupportedKHR:              return "ImageUsageNotSupportedKHR";
+        case Vulkan::Error::VideoPictureLayoutNotSupportedKHR:      return "VideoPictureLayoutNotSupportedKHR";
+        case Vulkan::Error::VideoProfileOperationNotSupportedKHR:   return "VideoProfileOperationNotSupportedKHR";
+        case Vulkan::Error::VideoProfileFormatNotSupportedKHR:      return "VideoProfileFormatNotSupportedKHR";
+        case Vulkan::Error::VideoProfileCodecNotSupportedKHR:       return "VideoProfileCodecNotSupportedKHR";
+        case Vulkan::Error::VideoStdVersionNotSupportedKHR:         return "VideoStdVersionNotSupportedKHR";
+        case Vulkan::Error::InvalidDrmFormatModifierPlaneLayoutExt: return "InvalidDrmFormatModifierPlaneLayoutExt";
+        case Vulkan::Error::FullScreenExclusiveModeLostExt:         return "FullScreenExclusiveModeLostExt";
+        case Vulkan::Error::ThreadIdleKHR:                          return "ThreadIdleKHR";
+        case Vulkan::Error::ThreadDoneKHR:                          return "ThreadDoneKHR";
+        case Vulkan::Error::OperationDeferredKHR:                   return "OperationDeferredKHR";
+        case Vulkan::Error::OperationNotDeferredKHR:                return "OperationNotDeferredKHR";
+        case Vulkan::Error::InvalidVideoStdParametersKHR:           return "InvalidVideoStdParametersKHR";
+        case Vulkan::Error::CompressionExhaustedExt:                return "CompressionExhaustedExt";
+        case Vulkan::Error::IncompatibleShaderBinaryExt:            return "IncompatibleShaderBinaryExt";
+        case Vulkan::Error::PipelineBinaryMissingKHR:               return "PipelineBinaryMissingKHR";
+        case Vulkan::Error::NotEnoughSpaceKHR:                      return "NotEnoughSpaceKHR";
+        case Vulkan::Error::ResultMaxEnum:                          return "ResultMaxEnum";
     }
 
     return "RESULT-WRONG-VALUE";

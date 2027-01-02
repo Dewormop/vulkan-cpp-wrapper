@@ -1,35 +1,53 @@
 namespace Vulkan {
     struct Swapchain {
-        VkSwapchainKHR handle = nullptr;
+        using RecordCallback = void (*)(CommandBuffer&, Image::View&, u32 image_id);
+
+        VkSwapchainKHR handle  = nullptr;
+        Queue*         p_queue = nullptr;
 
         Image::Usage::Value additional_usage;
-        VkFormat            format;
+        Format              format;
 
-        std::vector<Vulkan::Image> images;
+        std::vector<Vulkan::Image::View> views;
 
         Window* p_window;
 
-        Result create(Window&, Vulkan::Image::Usage::Value additional_usage = 0);
+        constexpr static u32 FramesInFlight = 3;
+        u32                  current_frame  = 0;
 
-        constexpr Swapchain() {}
+        CommandBuffers<FramesInFlight> command_buffers;
+        Semaphores<FramesInFlight>     image_semaphores;
+        Fences<FramesInFlight>         queue_fences;
+        Semaphores<0>                  present_semaphores;
+
+        RecordCallback record_callback = nullptr;
+
+        Result create(Window&, Queue&, Vulkan::Image::Usage::Value additional_usage = 0);
+
+        Swapchain() {}
         ~Swapchain();
 
         constexpr Swapchain(Swapchain&&)        noexcept;
         constexpr void operator = (Swapchain&&) noexcept;
 
-        struct Image {
-            Result         result;
-            Vulkan::Image* p_handle;
-            u32            id;
+        struct ViewInfo {
+            Result       result;
+            Image::View* p_handle;
+            u32          id;
         };
 
-        Image get_image(Semaphore, u64 timeout = 100);
+        void set_record_callback(RecordCallback);
+        Result present_image();
+
+        ViewInfo get_view(Semaphore, u64 timeout = 100);
 
         constexpr bool is_valid()   const { return !this->is_invalid(); }
         constexpr bool is_invalid() const { return this->handle == nullptr; }
 
         constexpr Device&   get_device()   { return this->p_window->get_device(); }
         constexpr Instance& get_instance() { return this->get_device().get_instance(); }
+        constexpr Window&   get_window()   { return *this->p_window; }
+        constexpr Queue&    get_queue()    { return *this->p_queue; }
 
         constexpr void reset_items();
 
@@ -43,8 +61,9 @@ constexpr void Vulkan::Swapchain::reset_items() {
     this->additional_usage = {};
     this->format           = {};
     this->p_window         = nullptr;
+    this->p_queue          = nullptr;
 
-    this->images.clear();
+    this->views.clear();
 }
 
 constexpr Vulkan::Swapchain::Swapchain(Swapchain&& swapchain) noexcept {
@@ -56,13 +75,14 @@ constexpr void Vulkan::Swapchain::operator = (Swapchain&& swapchain) noexcept {
     this->additional_usage = swapchain.additional_usage;
     this->format           = swapchain.format;
     this->p_window         = swapchain.p_window;
+    this->p_queue          = swapchain.p_queue;
 
-    this->images = std::move(swapchain.images);
+    this->views = std::move(swapchain.views);
 
     swapchain.reset_items();
 }
 
-Vulkan::Result Vulkan::Swapchain::create(Window& window, Vulkan::Image::Usage::Value additional_usage) {
+Vulkan::Result Vulkan::Swapchain::create(Window& window, Queue& queue, Vulkan::Image::Usage::Value additional_usage) {
     if (window.is_invalid()) {
         logger.warning("SWAPCHAIN : TO FUNCTION \"create\" PASSED TO INVALID WINDOW", "");
         return Error::InvalidWindow;
@@ -76,8 +96,9 @@ Vulkan::Result Vulkan::Swapchain::create(Window& window, Vulkan::Image::Usage::V
     }
 
     this->p_window         = &window;
+    this->p_queue          = &queue;
     this->additional_usage = additional_usage;
-    this->format           = surface_info.format.surfaceFormat.format;
+    this->format           = static_cast<Format>(surface_info.format.surfaceFormat.format);
 
     VkImageUsageFlags2CreateInfoKHR usage_info {
         .sType = VK_STRUCTURE_TYPE_IMAGE_USAGE_FLAGS_2_CREATE_INFO_KHR,
@@ -108,24 +129,34 @@ Vulkan::Result Vulkan::Swapchain::create(Window& window, Vulkan::Image::Usage::V
         return result;
     }
 
+    u32 images_count;
+    vkGetSwapchainImagesKHR(this->get_device(), this->handle, &images_count, nullptr);
+
+    this->views.resize(images_count);
+
     result = this->get_images();
-    if (result.is_invalid()) return result;
+
+    if (result.is_invalid()) {
+        this->reset_items();
+        return result;
+    }
+
+    this->command_buffers.create(queue);
+    this->image_semaphores.create(this->get_device());
+    this->queue_fences.create(this->get_device());
+    this->present_semaphores.create(this->get_device(), this->views.size());
 
     return Error::Success;
 }
 
 Vulkan::Swapchain::~Swapchain() {
-    if (this->is_valid()) {
-        vkDestroySwapchainKHR(this->get_device(), this->handle, nullptr);
+    if (this->is_valid()) vkDestroySwapchainKHR(this->get_device(), this->handle, nullptr);
+    else logger.warning("SWAPCHAIN : NON-VALID OBJECT CALLED DESTRUCTOR", "");
 
-        this->handle        = nullptr;
-        this->additional_usage = {};
-    }
-
-    if (this->p_window != nullptr) this->p_window = nullptr;
+    this->reset_items();
 }
 
-Vulkan::Swapchain::Image Vulkan::Swapchain::get_image(Semaphore semaphore, u64 timeout) {
+Vulkan::Swapchain::ViewInfo Vulkan::Swapchain::get_view(Semaphore semaphore, u64 timeout) {
     if (this->is_invalid()) {
         logger.warning("SWAPCHAIN : FUNCTION \"get_image\" WAS CALLED BY INVALID SWAPCHAIN", "");
         return { .result = Error::InvalidSwapchain };
@@ -139,32 +170,91 @@ Vulkan::Swapchain::Image Vulkan::Swapchain::get_image(Semaphore semaphore, u64 t
         return { .result = result };
     }
 
-    return { .result = Error::Success, .p_handle = &this->images[image_index], .id = image_index };
+    return { .result = Error::Success, .p_handle = &this->views[image_index], .id = image_index };
 }
 
 Vulkan::Result Vulkan::Swapchain::get_images() {
     auto images = GetElements::function<GetElements::Usage::WithCheck, VkImage>(vkGetSwapchainImagesKHR, this->get_device(), this->handle);
 
     if (images.result.is_invalid()) {
-        logger.info("SWAPCHAIN : IN FUNCTION \"get_images\" FAILED TO GET SWAPCHAIN IMAGES", "");
+        logger.warning("SWAPCHAIN : IN FUNCTION \"get_images\" FAILED TO GET SWAPCHAIN IMAGES", "");
         return images.result;
     }
 
-    if (images.elements.size() != this->images.size())
-        this->images.resize(images.elements.size());
-
     for (u64 i = 0; i < images.elements.size(); ++i) {
-        this->images[i].reset_items();
-        this->images[i].image = images.elements[i];
-        this->images[i].subresource_range = {
-            .aspectMask     = VK_IMAGE_ASPECT_COLOR_BIT,
-            .baseMipLevel   = 0,
-            .levelCount     = 1,
-            .baseArrayLayer = 0,
-            .layerCount     = 1
-        };
-        this->images[i].set_info(this->get_device(), this->p_window->get_extent(), 1, Vulkan::Image::Usage::ColorAttachment | this->additional_usage, this->format);
+        this->views[i].reset_items();
+        this->views[i].set(images.elements[i], 1, this->format, this->get_window().get_extent(), this->additional_usage | Image::Usage::ColorAttachment, 0, 1, Image::View::Aspect::Color);
     }
 
     return Error::Success;
+}
+
+Vulkan::Result Vulkan::Swapchain::present_image() {
+    if (this->queue_fences[this->current_frame].is_signaled() == Error::NotReady) return Error::NotReady;
+
+    auto view_info = this->get_view(this->image_semaphores[this->current_frame]);
+
+    if (view_info.result.is_invalid()) {
+        logger.warning("SWAPCHAIN : IN FUNCTION \"present_image\" FAILED TO GET IMAGE VIEW", "");
+        return view_info.result;
+    }
+
+    if (this->record_callback == nullptr) logger.warning("SWAPCHAIN : RECORD CALLBACK WASN'T SETTED", "");
+
+    this->command_buffers[this->current_frame].begin();
+
+    this->record_callback(this->command_buffers[this->current_frame], *view_info.p_handle, view_info.id);
+
+    this->command_buffers[this->current_frame].end();
+
+    VkSemaphoreSubmitInfo image_semaphore_info {
+        .sType     = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+        .semaphore = this->image_semaphores[this->current_frame]
+    };
+
+    VkSemaphoreSubmitInfo present_semaphore_info {
+        .sType     = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+        .semaphore = this->present_semaphores[view_info.id]
+    };
+
+    VkCommandBufferSubmitInfo command_buffer_info {
+        .sType         = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
+        .commandBuffer = this->command_buffers[this->current_frame]
+    };
+
+    this->get_queue().submit({
+        VkSubmitInfo2 {
+            .sType                    = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
+            .waitSemaphoreInfoCount   = 1,
+            .pWaitSemaphoreInfos      = &image_semaphore_info,
+            .commandBufferInfoCount   = 1,
+            .pCommandBufferInfos      = &command_buffer_info,
+            .signalSemaphoreInfoCount = 1,
+            .pSignalSemaphoreInfos    = &present_semaphore_info
+        }
+    }, this->queue_fences[this->current_frame]);
+
+    VkPresentInfoKHR present_info {
+        .sType              = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
+        .waitSemaphoreCount = 1,
+        .pWaitSemaphores    = present_semaphores[view_info.id].get_data(),
+        .swapchainCount     = 1,
+        .pSwapchains        = &handle,
+        .pImageIndices      = &view_info.id
+    };
+
+    Result result = vkQueuePresentKHR(this->get_queue(), &present_info);
+
+    this->current_frame = (current_frame + 1) % FramesInFlight;
+
+    if (result.is_invalid()) {
+        logger.warning("SWAPCHAIN : FAILED TO PRESENT IMAGE", "ERROR: {}", result.get_name());
+        return result;
+    }
+
+    return Error::Success;
+}
+
+void Vulkan::Swapchain::set_record_callback(RecordCallback callback) {
+    this->record_callback = callback;
 }

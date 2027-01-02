@@ -53,9 +53,9 @@ Vulkan::Surface::~Surface() {
     if (this->is_valid()) {
         vkDestroySurfaceKHR(this->get_device().get_instance(), this->handle, nullptr);
 
-        this->reset_items();
-
     } else logger.warning("SURFACE : NON-VALID OBJECT CALLED DESTRUCTOR", "");
+
+    this->reset_items();
 }
 
 Vulkan::Surface::Info Vulkan::Surface::get_info(VkFormat target_format, VkColorSpaceKHR target_color_space, VkPresentModeKHR target_present_mode) {

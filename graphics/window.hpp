@@ -37,15 +37,15 @@ namespace Vulkan {
         WindowType handle = nullptr;
         Swapchain* p_swapchain = nullptr;
 
+        VkExtent2D extent;
+        VkExtent2D max_extent;
+
         Surface surface;
 
         std::map<Callback::Type, std::vector<void*>> callbacks;
 
-        std::queue<std::pair<Key, int>> keys_info;
         std::map<Key, std::pair<std::chrono::time_point<std::chrono::steady_clock>, bool>> keys_state;
-
-        VkExtent2D extent;
-        VkExtent2D max_extent;
+        std::queue<std::pair<Key, int>> keys_info;
 
         Result create(Device&, std::string_view window_name, u32 width, u32 height);
 
@@ -60,11 +60,14 @@ namespace Vulkan {
         VkExtent2D get_extent() { return this->extent; }
         void       set_extent();
 
+        u32 get_width()  { return this->extent.width; }
+        u32 get_height() { return this->extent.height; }
+
         bool is_alive() { return !glfwWindowShouldClose(this->handle); }
         bool get_key_state(Key, u32 milliseconds);
 
         template<typename CallbackPointer>
-        void set_callback(Callback::Type, CallbackPointer);
+        void add_callback(Callback::Type, CallbackPointer);
 
         void proceed_keys();
 
@@ -194,7 +197,7 @@ Vulkan::Result Vulkan::Window::create(Device& device, std::string_view window_na
 
     Window::windows[this->handle] = this;
 
-    this->set_callback(Callback::Key, Vulkan::Window::key_callback);
+    this->add_callback(Callback::Key, Vulkan::Window::key_callback);
 
     GLFWmonitor* monitor = glfwGetPrimaryMonitor();
 
@@ -209,11 +212,11 @@ Vulkan::Window::~Window() {
     if (this->is_valid()) {
         glfwDestroyWindow(this->handle);
 
-//        Window::windows.erase(this->handle);
+        Window::windows.erase(this->handle);
 
-        this->reset_items();
+    } else logger.warning("WINDOW : NON-VALID OBJECT CALLED DESTRUCTOR", "");
 
-    } else logger.warning("WINDOW : NON-VALID OBJECT CALLED DESTRUCTOR", ""); 
+    this->reset_items();
 }
 
 bool Vulkan::Window::get_key_state(Key key, u32 milliseconds) {
@@ -254,7 +257,7 @@ void Vulkan::Window::set_callback_function(Callback::Type type, WindowType handl
 }
 
 template<typename CallbackPointer>
-void Vulkan::Window::set_callback(Callback::Type type, CallbackPointer pointer) {
+void Vulkan::Window::add_callback(Callback::Type type, CallbackPointer pointer) {
     if (this->callbacks.find(type) == this->callbacks.end()) {
         switch (type) {
             case Callback::Key:            glfwSetKeyCallback(this->handle,         [] (GLFWwindow* handle, int key, int scancode, int action, int mods) { Vulkan::Window::set_callback_function<Callback::KeyFunction>(Callback::Key, handle, key, scancode, action, mods); });          break;

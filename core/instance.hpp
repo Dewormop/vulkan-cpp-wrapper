@@ -1,6 +1,6 @@
-#define Instance_LoadProcAddr(function, full_function_name) \
+#define Instance_LoadProcAddr(function, full_function) \
     if constexpr (std::is_same_v<Function, decltype(function)>) {\
-        function = reinterpret_cast<decltype(function)>(vkGetInstanceProcAddr(this->handle, #full_function_name));\
+        function = reinterpret_cast<decltype(function)>(vkGetInstanceProcAddr(this->handle, #full_function));\
         if (function == nullptr) {\
             has_error = true;\
             function_name = #function;\
@@ -8,7 +8,7 @@
     }\
 
 template<typename Function>
-Vulkan::Result Vulkan::Instance::load(Function&&) {
+Vulkan::Result Vulkan::Instance::load(Function) {
     bool             has_error     = false;
     std::string_view function_name = "";
 
@@ -32,43 +32,36 @@ Vulkan::Result Vulkan::Instance::load(Function&&) {
 
 #undef Instance_LoadProcAddr
 
-Vulkan::Result Vulkan::Instance::Extensions::set_extensions() {
+Vulkan::Result Vulkan::Instance::Extensions::set() {
     auto [result, extensions] = GetElements::function<GetElements::Usage::WithCheck, VkExtensionProperties>(vkEnumerateInstanceExtensionProperties, nullptr);
-    if (result.is_invalid()) return result;
+    if (result.is_invalid()) {
+        logger.warning("INSTANCE EXTENSIONS : FAILED TO GET INSTANCE EXTENSIONS", "ERROR: {}", result.get_name());
+        return result;
+    }
 
     for (auto [extension, version] : extensions) this->modifications.insert(extension);
 
     return Error::Success;
 }
 
-Vulkan::Result Vulkan::Instance::Extensions::add_extension(const Modification& extension) {
-    bool result = dynamic_cast<ModificationsObject*>(this)->add_modification("INSTANCE EXTENSION", extension);
-    return result ? Error::Success : Error::ExtensionNotPresent;
-}
-
-Vulkan::Result Vulkan::Instance::Layers::set_layers() {
+Vulkan::Result Vulkan::Instance::Layers::set() {
     auto [result, layers] = GetElements::function<GetElements::Usage::WithCheck, VkLayerProperties>(vkEnumerateInstanceLayerProperties);
-    if (result.is_invalid()) return result;
+    if (result.is_invalid()) {
+        logger.warning("INSTANCE LAYERS : FAILED TO GET INSTANCE LAYERS", "ERROR: {}", result.get_name());
+        return result;
+    }
 
     for (auto [layer, version, _, __] : layers) this->modifications.insert(layer);
 
     return Error::Success;
 }
 
-Vulkan::Result Vulkan::Instance::Layers::add_layer(const Modification& layer) {
-    bool result = dynamic_cast<ModificationsObject*>(this)->add_modification("LAYER", layer);
-    return result ? Error::Success : Error::LayerNotPresent;
-}
-
 Vulkan::Instance::Instance() {
-    Result result = this->instance_extensions.set_extensions();
-    if (result.is_invalid()) logger.warning("INSTANCE : FAILED TO GET INSTANCE EXTENSIONS", "ERROR: {}", result.get_name());
+    this->instance_extensions.set(); 
+    this->instance_layers.set();
 
-    result = this->instance_layers.set_layers();
-    if (result.is_invalid()) logger.warning("INSTANCE : FAILED TO GET INSTANCE LAYERS", "ERROR: {}", result.get_name());
-
-    this->extensions.set_compare_extensions(this->instance_extensions);
-    this->layers.set_compare_layers(this->instance_layers);
+    this->extensions.set_compare(this->instance_extensions);
+    this->layers.set_compare(this->instance_layers);
 }
 
 Vulkan::Result Vulkan::Instance::create() {
@@ -78,8 +71,6 @@ Vulkan::Result Vulkan::Instance::create() {
     };
 
     std::vector<const char*> layers;
-    layers.reserve(this->layers.modifications.size());
-
     std::vector<const char*> extensions;
 
     for (auto& extension : this->extensions.modifications) extensions.push_back(extension.c_str());
@@ -97,7 +88,9 @@ Vulkan::Result Vulkan::Instance::create() {
     Result result = vkCreateInstance(&create_info, nullptr, &this->handle);
 
     this->extensions.reset();
+    this->instance_extensions.reset();
     this->layers.reset();
+    this->instance_layers.reset();
 
     if (result.is_invalid()) {
         logger.warning("INSTANCE : FAILED TO CREATE", "ERROR: {}", result.get_name());

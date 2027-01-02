@@ -126,9 +126,9 @@ Vulkan::Fences<count>::~Fences() {
     if (this->is_valid()) {
         for (auto& fence : this->fences) if (fence != nullptr) vkDestroyFence(this->get_device(), fence, nullptr);
 
-        this->reset_items();
-
     } else logger.warning("FENCES-ARRAY : NON-VALID OBJECT CALLED DESTRUCTOR", "");
+
+    this->reset_items();
 }
 
 template<Vulkan::u32 count>
@@ -189,9 +189,9 @@ Vulkan::Fences<0>::~Fences() {
     if (this->is_valid()) {
         for (auto& fence : this->fences) if (fence != nullptr) vkDestroyFence(this->get_device(), fence, nullptr);
 
-        this->reset_items();
-
     } else logger.warning("FENCES-VECTOR : NON-VALID OBJECT CALLED DESTRUCTOR", "");
+
+    this->reset_items();
 }
 
 constexpr Vulkan::Fences<0>::Fences(Fences&& fences) noexcept {

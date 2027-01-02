@@ -1,229 +1,230 @@
-struct Vulkan::Descriptor::Heap {
-    struct Resource {
-        VkSpirvResourceTypeFlagsEXT spirv_type;
-        u32                         elements_count;
+struct Vulkan::Descriptor::ResourceHeap {
+    struct Data {
+        union {
+            VkImageDescriptorInfoEXT       image_info;
+            VkTexelBufferDescriptorInfoEXT texel_info;
+            VkDeviceAddressRangeEXT        buffer_info;
+            VkTensorViewCreateInfoARM      tensor_info;
+        } data;
+        VkDescriptorType type;
     };
 
-    std::vector<VkResourceDescriptorInfoEXT> resources_info;
-    std::vector<Resource>                    resources_additional_info;
+    u64 element_size = 0;
+    u64 count        = 0;
+    u64 max_count    = 0;
 
-    Buffer heap_buffer;
+    u64 heap_aligment = 0;
 
-    u64 reserved_range  = 0;
-    u64 align_offset    = 0;
-    u64 descriptor_size = 0;
+    u64 reserved_offset = 0;
+    u64 reserved_size   = 0;
 
-    Result create(Device&);
+    std::byte* resources = nullptr;
 
-    Heap() {}
-    ~Heap();
+    VkDeviceAddressRangeEXT range;
+    Buffer                  heap;
 
-    constexpr Heap(Heap&&)             noexcept;
-    constexpr void operator = (Heap&&) noexcept;
+    std::vector<Data>                  resources_data;
+    std::vector<VkHostAddressRangeEXT> heap_addresses;
 
-    constexpr void add_resource(const std::vector<Buffer>& buffers);
-    constexpr void add_resource(const Buffer& buffer);
-    constexpr void add_resource(std::vector<Image>& images, Image::Layout = Image::Layout::General);
-    constexpr void add_resource(Image& image, Image::Layout = Image::Layout::General);
+    Result create(Device&, u64 max_count);
 
-    constexpr bool is_valid()   const { return this->heap_buffer.is_valid();   }
-    constexpr bool is_invalid() const { return this->heap_buffer.is_invalid(); }
+    void add_back(Buffer&);
+    void add_back(Image::View&);
 
-    constexpr Device&    get_device()  { return this->heap_buffer.get_device(); }
-    constexpr Instance& get_instance() { return this->heap_buffer.get_instance(); }
+    Result replace(Buffer&, u64 index);
+    Result replace(Image::View&, u64 index);
 
-    constexpr void reset_items();
+    Result remove(u64 index);
 
-    inline Result cmd_bind(CommandBuffer);
+    Result set_changes();
+
+    Result cmd_set(CommandBuffer&);
+
+    constexpr bool is_valid() const { return !this->is_invalid(); }
+    constexpr bool is_invalid() const { return this->heap.is_invalid(); }
+
+    constexpr Device&   get_device()   { return this->heap.get_device(); }
+    constexpr Instance& get_instance() { return this->get_device().get_instance(); }
 };
 
-constexpr void Vulkan::Descriptor::Heap::reset_items() {
-    this->reserved_range  = 0;
-    this->align_offset    = 0;
-    this->descriptor_size = 0;
-}
+void Vulkan::Descriptor::ResourceHeap::add_back(Buffer& buffer) {
+    VkDescriptorType type;
 
-Vulkan::Descriptor::Heap::~Heap() {
-    this->reset_items();
-}
+    if      (buffer.usage & Buffer::Usage::Uniform) type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    else if (buffer.usage & Buffer::Usage::Storage) type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 
-constexpr Vulkan::Descriptor::Heap::Heap(Heap&& descriptor) noexcept {
-    this->operator = (std::move(descriptor));
-}
+    this->resources_data.push_back({
+        .data = { .buffer_info = { buffer.get_device_address(), buffer.get_size() }},
+        .type = type
+    });
 
-constexpr void Vulkan::Descriptor::Heap::operator = (Heap&& descriptor) noexcept {
-    this->resources_info            = std::move(descriptor.resources_info);
-    this->resources_additional_info = std::move(descriptor.resources_additional_info);
-    this->heap_buffer               = std::move(descriptor.heap_buffer);
-    this->reserved_range            = descriptor.reserved_range;
-    this->align_offset              = descriptor.align_offset;
-    this->descriptor_size           = descriptor.descriptor_size;
-
-    descriptor.reset_items();
-}
-
-constexpr void Vulkan::Descriptor::Heap::add_resource(const std::vector<Buffer>& buffers) {
-    VkDescriptorType            resource_type       = {};
-    VkSpirvResourceTypeFlagsEXT resource_spirv_type = {};
-
-    for (u64 i = 0; i < buffers.size(); ++i) {
-        if      (buffers[i].usage & Buffer::Usage::Uniform) {
-            resource_type       = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-            resource_spirv_type = VK_SPIRV_RESOURCE_TYPE_UNIFORM_BUFFER_BIT_EXT;
-        }
-        else if (buffers[i].usage & Buffer::Usage::Storage) {
-            resource_type       = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-            resource_spirv_type = VK_SPIRV_RESOURCE_TYPE_READ_WRITE_STORAGE_BUFFER_BIT_EXT;
-        }
-
-        this->resources_info.push_back(VkResourceDescriptorInfoEXT {
-            .sType = VK_STRUCTURE_TYPE_RESOURCE_DESCRIPTOR_INFO_EXT,
-            .type  = resource_type,
-            .data  = VkResourceDescriptorDataEXT {
-                .pAddressRange = &buffers[i].address_range
-            }
-        });
-    }
-
-    this->resources_additional_info.push_back(Resource {
-        .spirv_type     = resource_spirv_type,
-        .elements_count = static_cast<u32>(buffers.size()),
+    this->heap_addresses.push_back(VkHostAddressRangeEXT {
+        .address = this->resources + this->element_size * this->count++,
+        .size    = this->element_size
     });
 }
 
-constexpr void Vulkan::Descriptor::Heap::add_resource(const Buffer& buffer) {
-    VkDescriptorType            resource_type       = {};
-    VkSpirvResourceTypeFlagsEXT resource_spirv_type = {};
+void Vulkan::Descriptor::ResourceHeap::add_back(Image::View& view) {
+    VkDescriptorType type;
 
-    if      (buffer.usage & Buffer::Usage::Uniform) {
-        resource_type       = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        resource_spirv_type = VK_SPIRV_RESOURCE_TYPE_UNIFORM_BUFFER_BIT_EXT;
-    }
-    else if (buffer.usage & Buffer::Usage::Storage) {
-        resource_type       = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        resource_spirv_type = VK_SPIRV_RESOURCE_TYPE_READ_WRITE_STORAGE_BUFFER_BIT_EXT;
-    }
+    if      (view.usage & Image::Usage::Storage) type = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+    else if (view.usage & Image::Usage::Sampled) type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
 
-    this->resources_info.push_back(VkResourceDescriptorInfoEXT {
-        .sType = VK_STRUCTURE_TYPE_RESOURCE_DESCRIPTOR_INFO_EXT,
-        .type  = resource_type,
-        .data  = VkResourceDescriptorDataEXT {
-            .pAddressRange = &buffer.address_range
-        }
+    this->resources_data.push_back({
+        .data = { .image_info = {
+            .sType  = VK_STRUCTURE_TYPE_IMAGE_DESCRIPTOR_INFO_EXT,
+            .pView  = &view.view_info,
+            .layout = VK_IMAGE_LAYOUT_GENERAL
+        }},
+        .type = type
     });
 
-    this->resources_additional_info.push_back(Resource {
-        .spirv_type     = resource_spirv_type,
-        .elements_count = 1
+    this->heap_addresses.push_back(VkHostAddressRangeEXT {
+        .address = this->resources + this->element_size * this->count++,
+        .size    = this->element_size
     });
 }
 
-constexpr void Vulkan::Descriptor::Heap::add_resource(std::vector<Image>& images, Image::Layout layout) {
-    VkDescriptorType            resource_type       = {};
-    VkSpirvResourceTypeFlagsEXT resource_spirv_type = {};
-
-    for (u64 i = 0; i < images.size(); ++i) {
-        if      (images[i].usage & Image::Usage::Storage) {
-            resource_type       = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-            resource_spirv_type = VK_SPIRV_RESOURCE_TYPE_READ_WRITE_IMAGE_BIT_EXT;
-        }
-        else if (images[i].usage & Image::Usage::Sampled) {
-            resource_type       = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-            resource_spirv_type = VK_SPIRV_RESOURCE_TYPE_SAMPLED_IMAGE_BIT_EXT;
-        }
-
-        images[i].info.layout = static_cast<VkImageLayout>(layout);
-
-        this->resources_info.push_back(VkResourceDescriptorInfoEXT {
-            .sType = VK_STRUCTURE_TYPE_RESOURCE_DESCRIPTOR_INFO_EXT,
-            .type  = resource_type,
-            .data  = VkResourceDescriptorDataEXT {
-                .pImage = &images[i].info
-            }
-        });
+Vulkan::Result Vulkan::Descriptor::ResourceHeap::replace(Buffer& buffer, u64 index) {
+    if (index >= this->count) {
+        logger.warning("DESCRIPTOR-HEAP : REPLACE INDEX OUT OF BOUNCE", "");
+        return Error::OutOfBounce;
     }
 
-    this->resources_additional_info.push_back(Resource {
-        .spirv_type     = resource_spirv_type,
-        .elements_count = static_cast<u32>(images.size())
+    VkDescriptorType type;
+
+    if      (buffer.usage & Buffer::Usage::Uniform) type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    else if (buffer.usage & Buffer::Usage::Storage) type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+
+    this->resources_data.push_back({
+        .data = { .buffer_info = { buffer.get_device_address(), buffer.get_size() }},
+        .type = type
     });
+
+    this->heap_addresses.push_back(VkHostAddressRangeEXT {
+        .address = this->resources + this->element_size * index,
+        .size    = this->element_size
+    });
+
+    return Error::Success;
 }
 
-constexpr void Vulkan::Descriptor::Heap::add_resource(Image& image, Image::Layout layout) {
-    VkDescriptorType            resource_type       = {};
-    VkSpirvResourceTypeFlagsEXT resource_spirv_type = {};
-
-    if      (image.usage & Image::Usage::Storage) {
-        resource_type       = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-        resource_spirv_type = VK_SPIRV_RESOURCE_TYPE_READ_WRITE_IMAGE_BIT_EXT;
-    }
-    else if (image.usage & Image::Usage::Sampled) {
-        resource_type       = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-        resource_spirv_type = VK_SPIRV_RESOURCE_TYPE_SAMPLED_IMAGE_BIT_EXT;
+Vulkan::Result Vulkan::Descriptor::ResourceHeap::replace(Image::View& view, u64 index) {
+    if (index >= this->count) {
+        logger.warning("DESCRIPTOR-HEAP : REPLACE INDEX OUT OF BOUNCE", "");
+        return Error::OutOfBounce;
     }
 
-    image.info.layout = static_cast<VkImageLayout>(layout);
+    VkDescriptorType type;
 
-    this->resources_info.push_back(VkResourceDescriptorInfoEXT {
-        .sType = VK_STRUCTURE_TYPE_RESOURCE_DESCRIPTOR_INFO_EXT,
-        .type  = resource_type,
-        .data  = VkResourceDescriptorDataEXT {
-            .pImage = &image.info
-        }
+    if      (view.usage & Image::Usage::Storage) type = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+    else if (view.usage & Image::Usage::Sampled) type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+
+    this->resources_data.push_back({
+        .data = { .image_info = {
+            .sType  = VK_STRUCTURE_TYPE_IMAGE_DESCRIPTOR_INFO_EXT,
+            .pView  = &view.view_info,
+            .layout = VK_IMAGE_LAYOUT_GENERAL
+        }},
+        .type = type
     });
 
-    this->resources_additional_info.push_back(Resource {
-        .spirv_type     = resource_spirv_type,
-        .elements_count = 1
+    this->heap_addresses.push_back(VkHostAddressRangeEXT {
+        .address = this->resources + this->element_size * index,
+        .size    = this->element_size
     });
+
+    return Error::Success;
 }
 
-Vulkan::Result Vulkan::Descriptor::Heap::create(Device& device) {
-    if (device.is_invalid()) {
-        logger.warning("DESCRIPTOR-HEAP : TO FUNCTION \"create\" PASSED INVALID DEVICE", "");
-        return Error::InvalidDevice;
+Vulkan::Result Vulkan::Descriptor::ResourceHeap::remove(u64 index) {
+    if (index >= this->count) {
+        logger.warning("DESCRIPTOR-RESOURCE-HEAP : REMOVE INDEX IS OUT OF BOUNCE", "");
+        return Error::OutOfBounce;
     }
 
-    if (this->get_instance().write_resource_descriptors == nullptr) {
-        logger.warning("DESCRIPTOR-HEAP : FUNCTION \"write_resource_descriptors\" WASN'T LOADED", "");
-        return Error::UnloadedFunction;
+    std::memmove(this->resources + index * this->element_size, this->resources + (index + 1) * this->element_size, (this->count - index - 1) * this->element_size);
+
+    count -= 1;
+
+    return Error::Success;
+}
+
+Vulkan::Result Vulkan::Descriptor::ResourceHeap::set_changes() {
+    std::vector<VkResourceDescriptorInfoEXT> info(this->resources_data.size(), VkResourceDescriptorInfoEXT {VK_STRUCTURE_TYPE_RESOURCE_DESCRIPTOR_INFO_EXT});
+
+    for (u64 i = 0; i < info.size(); ++i) {
+        info[i].type = this->resources_data[i].type;
+
+        switch (info[i].type) {
+            case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER:
+            case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER: info[i].data = { .pAddressRange = &this->resources_data[i].data.buffer_info }; break;
+
+            case VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER:
+            case VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE:
+            case VK_DESCRIPTOR_TYPE_STORAGE_IMAGE: info[i].data = { .pImage = &this->resources_data[i].data.image_info }; break;
+        }
     }
 
-    this->reserved_range  = device.get_physical_device().descriptor_heap_properties.minResourceHeapReservedRange;
-    this->descriptor_size = 32;
+    Result result = this->get_instance().write_resource_descriptors(this->get_device(), static_cast<u32>(info.size()), info.data(), this->heap_addresses.data());
 
-    std::vector<VkHostAddressRangeEXT> resource_descriptors(this->resources_info.size(), VkHostAddressRangeEXT { .size = this->descriptor_size });
+    this->resources_data.clear();
+    this->heap_addresses.clear();
 
-    Result result = this->heap_buffer.create(device, this->reserved_range + device.get_physical_device().descriptor_heap_properties.resourceHeapAlignment + this->descriptor_size * resource_descriptors.size(), Buffer::Usage::DescriptorHeap | Buffer::Usage::ShaderDeviceAddress);
-
-    if (result.is_invalid()) {
-        logger.warning("DESCRIPTOR-HEAP : FAILED TO CREATE", "ERROR: {}", result.get_name());
-        this->reset_items();
-        return result;
-    }
-
-    this->align_offset = this->heap_buffer.address_range.address % device.get_physical_device().descriptor_heap_properties.resourceHeapAlignment;
-
-    this->heap_buffer.address_range.address += this->align_offset;
-    this->heap_buffer.address_range.size    -= this->align_offset;
-
-    for (u64 i = 0; i < this->resources_info.size(); ++i)
-        resource_descriptors[i].address = reinterpret_cast<std::byte*>(this->heap_buffer.get_data()) + (this->align_offset + this->reserved_range + this->descriptor_size * i);
-
-    result = this->get_instance().write_resource_descriptors(device, static_cast<u32>(this->resources_info.size()), this->resources_info.data(), resource_descriptors.data());
-
-    if (result.is_invalid()) {
-        logger.warning("DESCRIPTOR-HEAP : IN FUNCTION \"create\" FAILED TO GET RESOURCE DESCRIPTORS", "ERROR: {}", result.get_name());
-        this->~Heap();
-    }
+    if (result.is_invalid()) logger.warning("DESCRIPTOR-RESOURCE-HEAP : FAILED TO WRITE RESOURCE DESCRIPTORS", "ERROR: {}", result.get_name());
 
     return result;
 }
 
-Vulkan::Result Vulkan::Descriptor::Heap::cmd_bind(CommandBuffer command_buffer) {
+Vulkan::Result Vulkan::Descriptor::ResourceHeap::create(Device& device, u64 max_count) {
+    if (device.is_invalid()) {
+        logger.warning("DESCRIPTOR-RESOURCE-HEAP : TO FUNCTION \"create\" PASSED INVALID DEVICE", "");
+        return Error::InvalidDevice;
+    }
+
+    this->element_size  = std::max(device.get_physical_device().descriptor_heap_properties.bufferDescriptorSize, device.get_physical_device().descriptor_heap_properties.imageDescriptorSize);
+    this->max_count     = max_count;
+    this->heap_aligment = device.get_physical_device().descriptor_heap_properties.resourceHeapAlignment;
+
+    u64 heap_size = this->element_size * this->max_count + device.get_physical_device().descriptor_heap_properties.minResourceHeapReservedRange;
+
+    u64 heap_buffer_aligment = this->heap_aligment - (heap_size % this->heap_aligment);
+
+    heap_size += heap_buffer_aligment;
+
+    this->reserved_offset = this->element_size * this->max_count;
+    this->reserved_size   = device.get_physical_device().descriptor_heap_properties.minResourceHeapReservedRange;
+
+    Result result = heap.create(device, heap_size, Buffer::Usage::DescriptorHeap | Buffer::Usage::ShaderDeviceAddress);
+
+    if (result.is_invalid()) {
+        logger.warning("DESCRIPTOR-RESOURCE-HEAP : FAILED TO CREATE HEAP BUFFER", "ERROR: {}", result.get_name());
+        return result;
+    }
+
+    this->range.address = this->heap.get_device_address();
+
+    if (this->range.address == 0) return Error::InvalidDeviceAddress;
+
+    u64 heap_aligment = this->heap_aligment - this->range.address % this->heap_aligment;
+
+    this->range.address += heap_aligment;
+    this->range.size     = this->heap.get_size() - heap_aligment;
+
+    this->resources = reinterpret_cast<std::byte*>(this->heap.get_data()) + heap_aligment;
+
+    return Error::Success;
+}
+
+Vulkan::Result Vulkan::Descriptor::ResourceHeap::cmd_set(CommandBuffer& command_buffer) {
     if (command_buffer.is_invalid()) {
-        logger.warning("DESCRIPTOR-HEAP : TO FUNCTION \"cmd_bind\" PASSED INVALID COMMAND BUFFER", "");
+        logger.warning("DESCRIPTOR-HEAP : TO FUNCTION \"cmd_set\" PASSED INVALID COMMAND_BUFFER", "");
         return Error::InvalidCommandBuffer;
+    }
+
+    if (this->is_invalid()) {
+        logger.warning("DESCRIPTOR-HEAP : FUNCTION \"cmd_set\" CALLED BY INVALID OBJECT", "");
+        return Error::InvalidResourceDescriptorHeap;
     }
 
     if (this->get_instance().cmd_bind_resource_heap == nullptr) {
@@ -231,14 +232,14 @@ Vulkan::Result Vulkan::Descriptor::Heap::cmd_bind(CommandBuffer command_buffer) 
         return Error::UnloadedFunction;
     }
 
-    VkBindHeapInfoEXT heap_info {
+    VkBindHeapInfoEXT bind_info {
         .sType               = VK_STRUCTURE_TYPE_BIND_HEAP_INFO_EXT,
-        .heapRange           = this->heap_buffer.address_range,
-        .reservedRangeOffset = 0,
-        .reservedRangeSize   = this->reserved_range
+        .heapRange           = this->range,
+        .reservedRangeOffset = this->reserved_offset,
+        .reservedRangeSize   = this->reserved_size
     };
 
-    this->get_instance().cmd_bind_resource_heap(command_buffer, &heap_info);
+    this->get_instance().cmd_bind_resource_heap(command_buffer, &bind_info);
 
     return Error::Success;
 }

@@ -50,7 +50,7 @@ namespace Vulkan {
         public:
         Result create(Device&, u32 count);
 
-        Semaphores() {}
+        constexpr Semaphores() {}
         ~Semaphores();
 
         constexpr Semaphores(Semaphores&&)       noexcept;
@@ -85,9 +85,9 @@ Vulkan::Semaphores<count>::~Semaphores() {
     if (this->is_valid()) {
         for (auto& semaphore : this->semaphores) if (semaphore != nullptr) vkDestroySemaphore(this->get_device(), semaphore, nullptr);
 
-        this->reset_items();
-
     } else logger.warning("SEMAPHORES-ARRAY : NON VALID OBJECT CALLED DESTRUCTOR", "");
+
+    this->reset_items();
 }
 
 template<Vulkan::u32 count>
@@ -147,9 +147,9 @@ Vulkan::Semaphores<0>::~Semaphores() {
     if (this->is_valid()) {
         for (auto& semaphore : this->semaphores) if (semaphore != nullptr) vkDestroySemaphore(this->get_device(), semaphore, nullptr);
 
-        this->reset_items();
-
     } else logger.warning("SEMAPHORES-VECTOR : NON-VALID OBJECT CALLED DESTRUCTOR", "");
+
+    this->reset_items();
 }
 
 constexpr Vulkan::Semaphores<0>::Semaphores(Semaphores&& semaphores) noexcept {

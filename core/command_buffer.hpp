@@ -93,9 +93,9 @@ Vulkan::CommandBuffers<count>::~CommandBuffers() {
     if (this->is_valid()) {
         vkFreeCommandBuffers(this->get_queue().get_device(), this->get_queue().command_pool, count, reinterpret_cast<VkCommandBuffer*>(this->command_buffers.data()));
 
-        this->reset_items();
-
     } else logger.warning("COMMAND BUFFERS-ARRAY : NON-VALID OBJECT CALLED DESTRUCTOR", "");
+
+    this->reset_items();
 }
 
 template<Vulkan::u32 count>
@@ -155,9 +155,9 @@ Vulkan::CommandBuffers<0>::~CommandBuffers() {
     if (this->is_valid()) {
         vkFreeCommandBuffers(this->get_queue().get_device(), this->get_queue().command_pool, static_cast<u32>(this->command_buffers.size()), reinterpret_cast<VkCommandBuffer*>(this->command_buffers.data()));
 
-        this->reset_items();
-
     } else logger.warning("COMMAND BUFFERS-VECTOR : NON-VALID OBJECT CALLED DESTRUCTOR", "");
+
+    this->reset_items();
 }
 
 constexpr Vulkan::CommandBuffers<0>::CommandBuffers(CommandBuffers&& command_buffers) noexcept {
